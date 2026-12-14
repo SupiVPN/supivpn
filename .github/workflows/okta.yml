@@ -42,7 +42,7 @@ jobs:
     environment: okta-tests
     services:
       postgres:
-        image: postgres:18.7-bookworm@sha256:194e55feb2597b1465dbee81cc9fd8d204566cd2eb42c8d22fd6c931a38781b1
+        image: postgres:18.7-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
         env:
           POSTGRES_DB: supivpn_test
           POSTGRES_HOST_AUTH_METHOD: trust
@@ -59,14 +59,14 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
       - name: Prepare isolated browser tooling
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libnss3-tools openssl
-          npm install --prefix local/okta-ci --no-save --ignore-scripts --no-audit --no-fund playwright@1.65.1
+          npm install --prefix local/okta-ci --no-save --ignore-scripts --no-audit --no-fund playwright@1.66.0
           local/okta-ci/node_modules/.bin/playwright install --with-deps firefox
       - name: Check fixture boundaries and build the probe
         run: |

@@ -4,7 +4,7 @@ Copyright (c) 2026 Stanislav Kazachkov (SupiVPN).
 See [LICENSE](LICENSE) for copyright ownership and licensing terms.
 
 Run `make <target>` from the SupiVPN root, or `make -C /path/to/supivpn <target>`.
-Requirements: GNU Make, the Go version in `go.mod` (currently 1.27.4) or newer Go,
+Requirements: GNU Make, the Go version in `go.mod` (currently 1.27.5) or newer Go,
 and a C compiler for the race detector.
 Docker is required only for PostgreSQL/XMLSec/OpenVPN. `make help` lists all targets.
 For a first contribution, follow [CONTRIBUTING.md](CONTRIBUTING.md): `make setup`
@@ -241,7 +241,7 @@ Review **all** direct and transitive dependencies, AWS SDK, the Go toolchain,
 OpenVPN, and base-image packages. `deps-check` also lists test/tool modules in
 the graph; presence in that graph does not imply inclusion in a binary.
 
-The Makefile pins `govulncheck` (`v1.10.0`); its vulnerability database is refreshed
+The Makefile pins `govulncheck` (`v1.11.0`). Its vulnerability database is refreshed
 during checks. Source analysis runs locally; modules and the
 [Go vulnerability database](https://go.dev/doc/security/vuln/) are downloaded.
 `deps-check` changes nothing. For accepted updates, review changelogs, update

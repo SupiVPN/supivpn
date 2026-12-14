@@ -87,7 +87,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:18.7-bookworm@sha256:194e55feb2597b1465dbee81cc9fd8d204566cd2eb42c8d22fd6c931a38781b1
+        image: postgres:18.7-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
         env:
           POSTGRES_DB: supivpn_test
           POSTGRES_HOST_AUTH_METHOD: trust
@@ -121,7 +121,7 @@ jobs:
           SUPIVPN_TEST_POSTGRES_ALLOW_RESET: '1'
           SUPIVPN_TEST_XMLSEC: /usr/bin/xmlsec1
         run: make ci-test-coverage integration TIMEOUT=600s
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: matrix.arch == 'amd64'
         with:
           node-version: '24'

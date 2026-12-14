@@ -1,8 +1,8 @@
 # Copyright (c) 2026 Stanislav Kazachkov (SupiVPN).
 # Licensed under AGPL-3.0-only. See LICENSE and COPYRIGHT.md.
 # SPDX-License-Identifier: AGPL-3.0-only
-ARG GO_IMAGE=golang:1.27.4-bookworm@sha256:4fa7c968ba93f1635670522dbb01a2c78150443e1385746924566079f36570ea
-ARG POSTGRES_IMAGE=postgres:18.7-bookworm@sha256:194e55feb2597b1465dbee81cc9fd8d204566cd2eb42c8d22fd6c931a38781b1
+ARG GO_IMAGE=golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f
+ARG POSTGRES_IMAGE=postgres:18.7-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
 FROM ${GO_IMAGE} AS go
 FROM ${POSTGRES_IMAGE}
 COPY --from=go /usr/local/go /usr/local/go
