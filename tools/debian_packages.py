@@ -73,12 +73,29 @@ def build(root, arch, go, docker, *, test=False, vm=False, vm_database="local", 
     return work
 
 
+def check_backports(root, work, arch, docker):
+    # Only the four just-built packages enter the networked install test.
+    image = "supivpn-backports-test:trixie-" + arch
+    run([docker, "build", "--platform", "linux/" + arch, "--target", "backports",
+         "-t", image, str(root / "ci/debian")])
+    mounts = []
+    for name in ("supivpn", "supivpn-node", "supivpn-controller", "supivpn-cli"):
+        package, = work.glob(name + "_*.deb")
+        if package.is_symlink() or not package.is_file():
+            raise ValueError(f"Expected a regular {name} package")
+        mounts.extend(["--mount", f"type=bind,source={package},target=/packages/{package.name},readonly"])
+    run([docker, "run", "--rm", "--platform", "linux/" + arch,
+         "--security-opt", "no-new-privileges", *mounts, image])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--arch", choices=["amd64", "arm64"], required=True)
     parser.add_argument("--go", default="go")
     parser.add_argument("--docker", default="docker")
     parser.add_argument("--test", action="store_true")
+    parser.add_argument("--backports", action="store_true",
+                        help="Also test installation with current Debian backports after offline checks")
     parser.add_argument("--vm", action="store_true")
     parser.add_argument("--vm-database", choices=["local", "remote"], default="local")
     parser.add_argument("--vm-transport", choices=["udp", "dual"], default="udp")
@@ -86,8 +103,11 @@ def main():
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     epoch = debian_release.commit_epoch(root, "HEAD") if args.version else None
-    build(root, args.arch, args.go, args.docker, test=args.test, vm=args.vm, vm_database=args.vm_database,
-          vm_transport=args.vm_transport, version=args.version, epoch=epoch)
+    work = build(root, args.arch, args.go, args.docker, test=args.test or args.backports,
+                 vm=args.vm, vm_database=args.vm_database, vm_transport=args.vm_transport,
+                 version=args.version, epoch=epoch)
+    if args.backports:
+        check_backports(root, work, args.arch, args.docker)
 
 
 if __name__ == "__main__":

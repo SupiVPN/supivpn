@@ -154,9 +154,21 @@ For offline installation or prereleases, use the
 
 ### Install dependencies and packages
 
+**Check compatibility first.** Published SupiVPN v0.10.1 accepts OpenVPN
+Community **2.7.8** and **2.7.9**. The [unreleased v0.10.2 changes](docs/OPENVPN_UPGRADE.md)
+also accept **2.7.10**, the version now in
+[trixie-backports](https://packages.debian.org/trixie-backports/openvpn) for
+amd64 and arm64. If APT offers only v0.10.1 with OpenVPN 2.7.10, wait for
+matching packages or follow the [manual build path](docs/DEPLOYMENT_MANUAL.md#2-obtain-and-install-the-packages)
+from a reviewed compatible commit. Never force dependencies or install the CI fixture.
+
+For remote PostgreSQL, replace `postgresql-18` with `postgresql-client-18` in
+both commands below and complete the
+[database preparation](docs/REMOTE_DATABASE.md#1-prepare-a-private-database-endpoint).
+
 Enable the signed [Debian backports](https://backports.debian.org/Instructions/)
 and [PostgreSQL APT](https://www.postgresql.org/download/linux/debian/)
-repositories once:
+repositories once. Simulate the full installation before changing any packages.
 
 ```bash
 cat > /etc/apt/sources.list.d/debian-backports.sources <<'EOF'
@@ -180,24 +192,22 @@ EOF
 chmod 0644 /etc/apt/sources.list.d/debian-backports.sources \
   /etc/apt/sources.list.d/pgdg.sources \
   /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
-apt-get update
-apt-cache madison openvpn
-apt-get install postgresql-18 openvpn=2.7.8-1~bpo13+1
-apt-cache policy supivpn supivpn-node supivpn-controller
-apt-get install supivpn
+apt-get --error-on=any update
+apt-cache policy openvpn supivpn supivpn-node supivpn-controller supivpn-cli
+apt-get --simulate --no-remove install postgresql-18 openvpn/trixie-backports supivpn
 ```
 
-For remote PostgreSQL, install `postgresql-client-18` in place of `postgresql-18`
-and complete the [database preparation](docs/REMOTE_DATABASE.md#1-prepare-a-private-database-endpoint).
-Use v0.6.1 or later for the helper extension, or the manual path on v0.6.0.
+The `/trixie-backports` selector applies to OpenVPN alone. Check the version
+in the simulated transaction, since the default APT candidate can differ.
+Continue only if APT resolves a supported pair without removals or downgrades.
 
-Published v0.10.0 packages require upstream OpenVPN **2.7.8**. The unreleased
-[dependency refresh](docs/OPENVPN_UPGRADE.md) also accepts **2.7.9** while keeping
-this Debian installation path working. If the Debian revision above is superseded,
-select the available revision of that same upstream version after review;
-never force dependencies or install the CI test fixture. See the
-[manual package section](docs/DEPLOYMENT_MANUAL.md#2-obtain-and-install-the-packages)
-for details. SupiVPN package installation leaves its services stopped.
+```bash
+apt-get --no-remove install postgresql-18 openvpn/trixie-backports supivpn
+dpkg-query -W openvpn supivpn supivpn-node supivpn-controller supivpn-cli
+/usr/sbin/openvpn --version
+```
+
+Check that all four SupiVPN versions match. The SupiVPN services remain stopped.
 
 ## 2. Supply the hostname, certificate and IdP
 

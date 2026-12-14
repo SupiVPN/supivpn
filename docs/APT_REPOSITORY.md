@@ -119,7 +119,7 @@ To fetch corresponding source, add `deb-src` to `Types` in `supivpn.sources`, ru
 
 Local integration tests use synthetic package versions and ephemeral signing
 keys. They build both architecture indexes with real `reprepro`, fetch them over
-loopback with real APT, resolve and download all three packages for each
+loopback with real APT, resolve and download all four packages for each
 architecture, and reject altered signatures and package bytes. No packages are
 installed on the workstation and no working keys are accessed.
 

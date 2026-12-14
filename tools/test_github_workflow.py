@@ -99,6 +99,14 @@ class WorkflowTests(unittest.TestCase):
         service = config["jobs"]["tests"]["services"]["postgres"]
         self.assertEqual(service["ports"], ["127.0.0.1:55432:5432"])
 
+    def test_current_backports_are_checked_only_on_schedule(self):
+        config = self.workflow("checks.yml")
+        self.assertTrue(config["on"]["schedule"])
+        commands = {step["run"]: step.get("if") for step in config["jobs"]["debian"]["steps"] if "run" in step}
+        self.assertEqual(commands["make deb-test-backports"], "github.event_name == 'schedule'")
+        self.assertEqual(commands["make deb-test"],
+                         "github.event_name != 'schedule' && (github.event_name != 'push' || !startsWith(github.ref, 'refs/tags/'))")
+
     def test_documentation_scope_has_complete_push_ids_and_light_audit(self):
         jobs = self.workflow("checks.yml")["jobs"]
         step = next(step for step in jobs["scope"]["steps"] if step.get("id") == "scope")

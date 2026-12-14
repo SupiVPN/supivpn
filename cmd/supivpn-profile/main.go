@@ -18,7 +18,7 @@ import (
 
 func run() error {
 	initialize := flag.Bool("init", false, "initialize server wrapping key, preserving an existing key")
-	openvpn := flag.String("openvpn", "/usr/sbin/openvpn", "absolute path to OpenVPN "+profile.Version)
+	openvpn := flag.String("openvpn", "/usr/sbin/openvpn", "absolute path to a supported OpenVPN executable")
 	server := flag.String("server-key", "/var/lib/supivpn/tls-crypt-v2-server.key", "server wrapping key path")
 	secretARN := flag.String("secret-arn", "", "AWS Secrets Manager ARN for the cluster wrapping key")
 	flag.Parse()

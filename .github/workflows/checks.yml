@@ -282,7 +282,7 @@ jobs:
           context: ci
           load: true
           push: false
-          tags: supivpn-openvpn-test:2.7.9-${{ matrix.arch }}
+          tags: supivpn-openvpn-test:2.7.10-${{ matrix.arch }}
           cache-from: type=gha,scope=toolchain-${{ matrix.arch }}
           cache-to: type=gha,scope=toolchain-${{ matrix.arch }},mode=max
       - name: Native OpenVPN interoperability and failover
@@ -317,8 +317,11 @@ jobs:
           go-version-file: go.mod
           cache: false
       - name: Build offline and check disposable package installation
-        if: github.event_name != 'push' || !startsWith(github.ref, 'refs/tags/')
+        if: github.event_name != 'schedule' && (github.event_name != 'push' || !startsWith(github.ref, 'refs/tags/'))
         run: make deb-test
+      - name: Check packages offline and install with current Debian backports
+        if: github.event_name == 'schedule'
+        run: make deb-test-backports
       - name: Verify remote database setup with real PostgreSQL TLS
         run: make test-setup-db
       - name: Build and check versioned Debian release candidate

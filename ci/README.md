@@ -19,7 +19,8 @@ require the full checks. Main, tag, scheduled and manual runs always run them.
 | Security | ARM64 | Go vet, module integrity, source vulnerability checks for both deployment targets |
 | Fuzz | ARM64, one job per target | XML/C14N and signed SAML mutations |
 | Build | ARM64 and AMD64 | Binaries, Lambda ZIPs and binary vulnerability scans |
-| OpenVPN | ARM64 and AMD64 | Real OpenVPN 2.7.9 authentication, rejection, expiry and failover |
+| OpenVPN | ARM64 and AMD64 | Real OpenVPN 2.7.10 authentication, rejection, expiry and failover |
+| Debian | ARM64 and AMD64 | Offline package lifecycle and remote database setup. Weekly runs also install with the current OpenVPN from trixie-backports. |
 
 Executable jobs depend only on the short scope job, so an image build, fuzz run
 or database test does not hold up unrelated work. Both matrix legs run even if
@@ -36,12 +37,14 @@ flowchart LR
     S --> F[Fuzz: XML + signed claims]
     S --> B[Build + binary scans: ARM64 + AMD64]
     S --> O[OpenVPN: ARM64 + AMD64]
+    S --> D[Debian: ARM64 + AMD64]
     A --> R[Required checks]
     T --> R
     V --> R
     F --> R
     B --> R
     O --> R
+    D --> R
 ```
 
 Use `Required checks` as the branch-protection status. Its always-running gate
@@ -54,10 +57,13 @@ shared fallback for the same module checksums. Actions are pinned by commit.
 Checks have read-only repository permissions and receive no release secrets.
 Do not execute contributor code through `pull_request_target`.
 
-PostgreSQL is disposable and listens only on loopback. OpenVPN containers have
+PostgreSQL is disposable and listens only on loopback. OpenVPN tunnel tests have
 a TUN device and no network access. Test images use pinned base digests and a
 checksum-verified OpenVPN source archive. No workflow pushes container images
-or requires a self-hosted runner.
+or requires a self-hosted runner. The [weekly Debian install check](debian/check_backports.sh)
+uses a separate clean container with network access to Debian mirrors and
+read-only mounts of the four new packages. It has no TUN device or NET_ADMIN.
+PRs and release tags keep the pinned offline package tests.
 
 ## Tag builds and publication
 

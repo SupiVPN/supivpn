@@ -161,7 +161,7 @@ and template, optionally public metadata, but no private keys.
 Key format: 256 random client-key bytes plus a wrapped copy with authenticated bound-format and timestamp metadata;
 standard Go AES-256-CTR/HMAC-SHA256.
 Format reference:
-[OpenVPN 2.7.8 tls-crypt-v2](https://github.com/OpenVPN/openvpn/blob/v2.7.8/src/openvpn/tls_crypt.c).
+[OpenVPN 2.7.10 tls-crypt-v2](https://github.com/OpenVPN/openvpn/blob/v2.7.10/src/openvpn/tls_crypt.c).
 Native integration tests verify OpenVPN acceptance, not just agreement with another
 Go implementation.
 

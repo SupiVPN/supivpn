@@ -75,10 +75,14 @@ compatibility review and integration tests. Follow the
 ### Debian packages
 
 `make deb ARCH=arm64` or `ARCH=amd64` builds `supivpn-node`,
-`supivpn-controller`, `supivpn` and matching vendored source in a disposable
+`supivpn-controller`, `supivpn-cli`, `supivpn` and matching vendored source in a disposable
 Debian 13 builder. `make deb-test` additionally checks package contents, unit
 syntax and the package installation/removal lifecycle. Outputs stay under
-`local/debian/<arch>/`; nothing is installed on the development host.
+`local/debian/<arch>/`. Nothing is installed on the development host.
+`make deb-test-backports ARCH=arm64` (or `amd64`) includes those checks and
+installs the four packages with the current OpenVPN from Debian backports
+in a fresh container. Only the extra install test needs Debian mirror access
+once the builder image and dependencies are cached.
 `make deb-vm-test ARCH=arm64` (or `amd64`) additionally boots an isolated Debian
 VM and checks real systemd lifecycle, signed SAML login, VPN traffic, dependency
 outages, session expiry/reconnect, and optional UDP/TCP fallback (owner checks,
@@ -103,7 +107,7 @@ do not substitute for importing through the client UI.
 | `make vet` | `go vet`, including integration code |
 | `make integration` | PostgreSQL 18 migrations, roles, TLS, reconnect, replay, remote controller, profiles, and clustering |
 | `make test-xmlsec` | Independent XML signature checks using XMLSec in Docker |
-| `make test-openvpn` | Real OpenVPN 2.7.9: foreground/daemon startup, tls-crypt-v2, SAML, IP pools, and two-node failover |
+| `make test-openvpn` | Real OpenVPN 2.7.10 foreground/daemon startup, tls-crypt-v2, SAML, IP pools, and two-node failover |
 | `make test-connect` | Interactive OpenVPN Connect on Mac: expiry, automatic reconnect, and a new browser login; [instructions](docs/CONNECT_TEST.md) |
 | `make fuzz` | Two 20-second runs: XML/C14N and signed SAML mutations; `FUZZ_TIME=60s` sets the duration of **each** |
 | `make fuzz-xml` / `make fuzz-saml` | Parser/C14N only, or preservation of verified claims under signed SAML mutations |
@@ -207,7 +211,7 @@ make openvpn-image
 make test-openvpn
 ```
 
-The checked-in `ci/Dockerfile` builds OpenVPN **2.7.9** from a checksum-pinned
+The checked-in `ci/Dockerfile` builds OpenVPN **2.7.10** from a checksum-pinned
 upstream archive. No private installer or deployment repository is required.
 See [native tests](testdata/openvpn/README.md).
 Use `OPENVPN_IMAGE` to select an existing image matching `ARCH`. Docker suites
@@ -216,7 +220,7 @@ Test containers have no network; OpenVPN receives TUN/NET_ADMIN only inside the
 container. Tests generate temporary keys and a synthetic IdP.
 
 Startup checks the management handshake and readiness after `state on` /
-`hold release`. OpenVPN 2.7.9 acknowledges `version 5` separately; receive that
+`hold release`. OpenVPN acknowledges `version 5` separately. Receive that
 ACK before sending the next command. A unit test ensures the ACK cannot mask
 a subsequent command failure. Raw management transcripts are never printed.
 

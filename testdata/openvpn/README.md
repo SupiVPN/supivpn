@@ -4,9 +4,9 @@ Copyright (c) 2026 Stanislav Kazachkov (SupiVPN).
 See [LICENSE](../../LICENSE) for copyright ownership and licensing terms.
 
 Run from the repository root. Tests need a disposable Linux environment with OpenVPN
-2.7.9, TUN support and NET_ADMIN. They do not need a cloud account or a live IdP.
+2.7.10, TUN support and NET_ADMIN. They do not need a cloud account or a live IdP.
 
-The checked-in `ci/Dockerfile` builds OpenVPN 2.7.9 from a checksum-pinned
+The checked-in `ci/Dockerfile` builds OpenVPN 2.7.10 from a checksum-pinned
 upstream source archive. The build context contains only CI tooling; no private
 installer, cloud credentials or deployment configuration is required.
 

@@ -129,7 +129,8 @@ Do not continue to checksum verification after a failed signature check.
 
 Releases built with Debian delivery include `supivpn-node_<version>_<arch>.deb`,
 `supivpn-controller_<version>_<arch>.deb` and `supivpn_<version>_all.deb`, where
-`<arch>` is `amd64` or `arm64`. Debian versions omit the leading `v`; prereleases
+`<arch>` is `amd64` or `arm64`. Starting with v0.8.0 the metapackage also requires
+`supivpn-cli_<version>_<arch>.deb`. Debian versions omit the leading `v`. Prereleases
 use `~rc.N`, `~beta.N` or `~alpha.N`. The matching native source is supplied as
 `supivpn_<version>.dsc` and `supivpn_<version>.tar.xz`. These files are all covered
 by `SHA256SUMS.asc` and GitHub attestations. Individual `.deb`/`.dsc` files do not
@@ -163,6 +164,9 @@ mkdir "/root/supivpn-packages/$VERSION-$ARCH"
 cd "/root/supivpn-packages/$VERSION-$ARCH"
 PACKAGES=("supivpn-node_${DEB_VERSION}_${ARCH}.deb"
           "supivpn-controller_${DEB_VERSION}_${ARCH}.deb" "supivpn_${DEB_VERSION}_all.deb")
+if [[ $VERSION != v0.6.* && $VERSION != v0.7.* ]]; then
+  PACKAGES+=("supivpn-cli_${DEB_VERSION}_${ARCH}.deb")
+fi
 for FILE in "${PACKAGES[@]}" SHA256SUMS SHA256SUMS.asc; do
   curl --fail --show-error --location --proto '=https' --proto-redir '=https' -o "$FILE" "$BASE/$FILE"
 done
@@ -181,14 +185,17 @@ for FILE in "${PACKAGES[@]}"; do
   awk -v name="$FILE" '$2 == name { print; found++ } END { exit (found != 1) }' SHA256SUMS > selected.sha256
   sha256sum --check --strict selected.sha256
 done
+debs=("${PACKAGES[@]/#/./}")
 ```
 
 The pinned fingerprints come from the [release-key policy](../DEVELOPERS.md#release-signing).
 Do not bypass verification on failure. Release preparation also verifies GitHub
 build provenance for every package; [independent provenance verification](#verify-build-provenance)
 is available with `gh` on a workstation. Keep the signed checksum files with the
-packages for later inspection. After installing the dependencies in DEPLOYMENT.md,
-install these exact files with `apt-get install "${PACKAGES[@]/#/./}"`.
+packages for later inspection. For a fresh Debian 13 host, follow the
+[manual installation steps](DEPLOYMENT_MANUAL.md#2-obtain-and-install-the-packages)
+to check OpenVPN compatibility and install the verified files together.
+For historical releases, use the installation guide at the matching tag.
 
 ## Verify build provenance
 
