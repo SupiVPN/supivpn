@@ -154,13 +154,16 @@ For offline installation or prereleases, use the
 
 ### Install dependencies and packages
 
-**Check compatibility first.** Published SupiVPN v0.10.1 accepts OpenVPN
-Community **2.7.8** and **2.7.9**. The [unreleased v0.10.2 changes](docs/OPENVPN_UPGRADE.md)
-also accept **2.7.10**, the version now in
-[trixie-backports](https://packages.debian.org/trixie-backports/openvpn) for
-amd64 and arm64. If APT offers only v0.10.1 with OpenVPN 2.7.10, wait for
-matching packages or follow the [manual build path](docs/DEPLOYMENT_MANUAL.md#2-obtain-and-install-the-packages)
-from a reviewed compatible commit. Never force dependencies or install the CI fixture.
+For a new Debian 13 node, install [SupiVPN v0.10.2](https://github.com/SupiVPN/supivpn/releases/tag/v0.10.2)
+with **OpenVPN Community 2.7.10** from
+[trixie-backports](https://packages.debian.org/trixie-backports/openvpn).
+SupiVPN v0.10.2 also supports 2.7.8 and 2.7.9.
+
+**Upgrading an existing node?** Install SupiVPN v0.10.2 before OpenVPN 2.7.10
+or upgrade both in one APT transaction. SupiVPN v0.10.1 cannot use 2.7.10.
+If APT cannot resolve a [compatible pair](docs/OPENVPN_UPGRADE.md), stop and
+check the configured repositories or use the [manual build path](docs/DEPLOYMENT_MANUAL.md#2-obtain-and-install-the-packages).
+Never force dependencies or install the CI fixture.
 
 For remote PostgreSQL, replace `postgresql-18` with `postgresql-client-18` in
 both commands below and complete the

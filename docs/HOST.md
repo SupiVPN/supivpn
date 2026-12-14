@@ -3,9 +3,8 @@
 Copyright (c) 2026 Stanislav Kazachkov (SupiVPN).
 See [LICENSE](../LICENSE) for copyright ownership and licensing terms.
 
-A node runs OpenVPN Community and the `supivpn` Go agent. Published SupiVPN
-v0.10.1 accepts OpenVPN 2.7.8 and 2.7.9. The unreleased v0.10.2 changes add
-2.7.10 and retain support for both earlier versions.
+A node runs OpenVPN Community and the `supivpn` Go agent. SupiVPN v0.10.2
+supports OpenVPN 2.7.8, 2.7.9 and 2.7.10. Use 2.7.10 for new nodes.
 This document describes the deployment layout; VM creation, systemd services,
 firewall rules, and DNS belong to the operator's infrastructure.
 

@@ -3,8 +3,8 @@
 Copyright (c) 2026 Stanislav Kazachkov (SupiVPN).
 See [LICENSE](../LICENSE) for copyright ownership and licensing terms.
 
-Reviewed on 14 December 2026 for **unreleased SupiVPN v0.10.2**.
-Use OpenVPN Community **2.7.10** for new installations with this change.
+Reviewed on 14 December 2026 for **SupiVPN v0.10.2**.
+Use OpenVPN Community **2.7.10** for new installations.
 OpenVPN runs as a separate, unmodified upstream daemon. Updating the SupiVPN
 binaries or Lambda ZIPs alone cannot update the daemon.
 
@@ -12,7 +12,7 @@ binaries or Lambda ZIPs alone cannot update the daemon.
 | --- | --- |
 | v0.10.0 | 2.7.8 |
 | [v0.10.1](https://github.com/SupiVPN/supivpn/releases/tag/v0.10.1) | 2.7.8, 2.7.9 |
-| v0.10.2 (unreleased) | 2.7.8, 2.7.9, 2.7.10 |
+| [v0.10.2](https://github.com/SupiVPN/supivpn/releases/tag/v0.10.2) | 2.7.8, 2.7.9, 2.7.10 |
 
 Compatibility with the two older versions lets operators upgrade SupiVPN first.
 For the upstream security fixes, upgrade OpenVPN itself to 2.7.10. See the

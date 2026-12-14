@@ -44,7 +44,7 @@ of the previous session. The container exited with code 0 and was removed automa
 
 The harness uses a local controller. PostgreSQL integration tests cover cluster
 slots/cancel; real IdP policy is tested in deployment.
-For a negative check with the unreleased pending-timeout fix, do not authorize
+To test the agent timeout fix introduced in v0.10.1, do not authorize
 the second login. After the pending window, Connect should stop the connection
 attempt without opening another browser window. Leave the client and its
 network awake for at least two more pending windows; VPN access must remain
