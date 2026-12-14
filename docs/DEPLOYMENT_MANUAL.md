@@ -91,12 +91,11 @@ Outbound DNS, time synchronization, HTTPS and APT access must work.
 
 ### OpenVPN
 
-Published v0.10.1 packages accept **OpenVPN Community 2.7.8 and 2.7.9**.
-The [unreleased v0.10.2 changes](OPENVPN_UPGRADE.md) also accept **2.7.10**.
+Use **OpenVPN Community 2.7.10** with [SupiVPN v0.10.2](OPENVPN_UPGRADE.md)
+for a new installation. Versions 2.7.8 and 2.7.9 remain supported.
 On 14 December 2026, [trixie-backports](https://packages.debian.org/trixie-backports/openvpn)
-listed `2.7.10-1~bpo13+1` for amd64 and arm64. If only 2.7.10 is available,
-wait for compatible SupiVPN packages or build from a reviewed compatible
-commit as described below.
+listed `2.7.10-1~bpo13+1` for amd64 and arm64. If you have SupiVPN v0.10.1,
+upgrade SupiVPN first or upgrade both packages in the same transaction.
 
 Enable the signed repository once using the
 [Debian backports instructions](https://backports.debian.org/Instructions/).

@@ -29,8 +29,8 @@ does not require a local controller; AWS transport remains available. The local
 Unix transport works only on a shared host: separate packages do not imply
 authenticated agent transport between arbitrary machines.
 
-Published v0.10.1 accepts Debian revisions of OpenVPN **2.7.8** and **2.7.9**.
-The unreleased v0.10.2 changes retain both and add **2.7.10**.
+[SupiVPN v0.10.2](OPENVPN_UPGRADE.md) accepts Debian revisions of OpenVPN
+**2.7.8**, **2.7.9** and **2.7.10**. Use **2.7.10** for new nodes.
 On 14 December 2026, [trixie-backports](https://packages.debian.org/trixie-backports/openvpn)
 listed `2.7.10-1~bpo13+1` for amd64 and arm64. Check the actual transaction
 with [APT simulation](../DEPLOYMENT.md#install-dependencies-and-packages)

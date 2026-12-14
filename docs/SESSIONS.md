@@ -90,9 +90,10 @@ If the user does not complete the new login within `pending_seconds`, no new
 VPN access is granted. The pending connection receives `HALT` instead of another
 `RESTART`: a client that receives it stops retrying, so leaving the confirmation
 or IdP page unanswered does not repeatedly open browser tabs. The user can start
-a fresh connection manually. This agent fix is **unreleased**; update the agent
-on each VPN node when available. It applies to VM and Lambda controllers without
-changing their APIs, database schema, or existing profiles.
+a fresh connection manually. Update the agent on each VPN node to
+[v0.10.1](https://github.com/SupiVPN/supivpn/releases/tag/v0.10.1) or later
+to get this fix. It works with both VM and Lambda controllers without changing
+their APIs, database schema, or existing profiles.
 
 The OpenVPN pending control channel receives ten extra seconds for delivery of
 the stop message. This does **not** extend the agent/controller login deadline,

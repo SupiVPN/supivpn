@@ -3,7 +3,7 @@
 Copyright (c) 2026 Stanislav Kazachkov (SupiVPN).
 See [LICENSE](../LICENSE) for copyright ownership and licensing terms.
 
-Reviewed on 14 December 2026 for the **unreleased v0.10.2** patch.
+Reviewed on 14 December 2026 for [SupiVPN v0.10.2](https://github.com/SupiVPN/supivpn/releases/tag/v0.10.2).
 The baseline is [v0.10.1](https://github.com/SupiVPN/supivpn/releases/tag/v0.10.1).
 The [previous review](https://github.com/SupiVPN/supivpn/blob/v0.10.1/docs/DEPENDENCY_UPGRADE.md)
 records the earlier upgrade and its test results.
@@ -58,7 +58,8 @@ Use [BUILD.md](../BUILD.md) to reproduce the checks. Run `make deps-check`,
 Check both architectures with `make deb-test` and `make test-openvpn`, and
 run integration tests only against a disposable PostgreSQL instance.
 The AWS fixtures use synthetic data. Live IAM, KMS and EC2 behavior requires
-separate validation. The Real Okta workflow runs on main after this change.
+separate validation. The [pre-release Real Okta check](https://github.com/SupiVPN/supivpn/actions/runs/49404130009)
+passed on the v0.10.2 release commit.
 
 This toolchain update preserves schema 12, configuration, bound profile
 credentials and wrapping keys. Keep the existing keys and profiles. See the
