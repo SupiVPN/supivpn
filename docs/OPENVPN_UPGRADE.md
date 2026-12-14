@@ -1,31 +1,39 @@
-# OpenVPN 2.7.9 upgrade review
+# OpenVPN 2.7.10 upgrade review
 
 Copyright (c) 2026 Stanislav Kazachkov (SupiVPN).
 See [LICENSE](../LICENSE) for copyright ownership and licensing terms.
 
-Reviewed on 21 November 2026. **Unreleased:** this branch tests upstream 2.7.9
-and accepts both 2.7.8 and 2.7.9. Published SupiVPN v0.10.0 requires 2.7.8.
-OpenVPN remains a separately installed, unmodified upstream process.
+Reviewed on 14 December 2026 for **unreleased SupiVPN v0.10.2**.
+Use OpenVPN Community **2.7.10** for new installations with this change.
+OpenVPN runs as a separate, unmodified upstream daemon. Updating the SupiVPN
+binaries or Lambda ZIPs alone cannot update the daemon.
+
+| SupiVPN | Supported OpenVPN Community versions |
+| --- | --- |
+| v0.10.0 | 2.7.8 |
+| [v0.10.1](https://github.com/SupiVPN/supivpn/releases/tag/v0.10.1) | 2.7.8, 2.7.9 |
+| v0.10.2 (unreleased) | 2.7.8, 2.7.9, 2.7.10 |
+
+Compatibility with the two older versions lets operators upgrade SupiVPN first.
+For the upstream security fixes, upgrade OpenVPN itself to 2.7.10. See the
+[previous review](https://github.com/SupiVPN/supivpn/blob/v0.10.1/docs/OPENVPN_UPGRADE.md)
+for 2.7.9 and earlier test evidence.
 
 ## Release notes and issues
 
-The [2.7.9 release](https://github.com/OpenVPN/openvpn/releases/tag/v2.7.9)
-fixes inline/file credential parsing, a PUSH_UPDATE memory leak and several
-Windows service issues. Management username hints require protocol level 6;
-SupiVPN continues to negotiate level 5. No profile format change is needed.
+The [2.7.10 release notes](https://github.com/OpenVPN/openvpn/releases/tag/v2.7.10)
+cover UDP packet handling (CVE-2026-142094), mbedTLS certificate handling
+(CVE-2026-135412) and the non-Windows DNS helper (CVE-2026-142125).
+Our native tests use TUN and OpenSSL. Review custom builds, DNS scripts and
+clients separately. Incoming certificates with serial numbers longer than
+40 bytes are rejected. Check private PKI compatibility before rolling out.
 
-| Upstream issue | Relevance and remaining limit |
+| Change | Operator impact |
 | --- | --- |
-| [#1140](https://github.com/OpenVPN/openvpn/issues/1140), fixed | Overlong inline usernames could spill into the password field. SupiVPN uses fixed-length random profile IDs and secrets; real bound-profile login tests cover their parsing. |
-| [#1148](https://github.com/OpenVPN/openvpn/issues/1148), open | A Linux TCP listener can spin on file-descriptor exhaustion and delay timers. It also affects DCO. Keep `max-clients` explicitly below the effective descriptor limit with headroom for listeners, management, logs and other descriptors; apply connection limits at the network boundary. This is mitigation, not an upstream fix. The shipped example uses 16 clients; custom large deployments must review their limits. |
-| [#1127](https://github.com/OpenVPN/openvpn/issues/1127), closed | The unauthenticated pending-TCP assertion was reported against development 2.8 code, explicitly not 2.7.8. Do not substitute a development build for the reviewed stable archive. |
-| [#1146](https://github.com/OpenVPN/openvpn/issues/1146), open | DCO clients can omit a management status response while reconnecting. Tests disable DCO and do not establish DCO compatibility. |
-| [#1151](https://github.com/OpenVPN/openvpn/issues/1151), open | Windows Community 2.7.9 regression with `route-method exe`. SupiVPN templates do not set this option; Windows GUI acceptance is separate. This report is not evidence about the distinct Connect client. |
-| [#1069](https://github.com/OpenVPN/openvpn/issues/1069), open | Documents the 2.7 management real-address protocol prefix. SupiVPN has protocol-aware address tests and UDP/TCP management tests. |
-
-This dated review does not establish that OpenVPN has no remaining flaws. In
-particular, upgrading to 2.7.9 does not resolve #1148. TCP stays optional and off
-by default. The tests do not enable DCO or patch upstream code.
+| [TCP descriptor limits, #1148](https://github.com/OpenVPN/openvpn/issues/1148) | OpenVPN tries to raise the open-file limit for `max-clients` and logs when it cannot. Check the effective systemd limit and keep headroom for management, logs and listeners. TCP remains off by default. |
+| [DCO reconnect status, #1146](https://github.com/OpenVPN/openvpn/issues/1146) | Upstream fixed the management status path. SupiVPN examples and tests keep DCO disabled. |
+| [Windows service routes, #1151](https://github.com/OpenVPN/openvpn/issues/1151) | Upstream fixed a Community service regression. The shipped profiles omit `route-method`. OpenVPN Connect is a separate client. |
+| PKCS#11 management replies | The new multiline format requires management level 7. SupiVPN negotiates level 5 and keeps the existing handshake. |
 
 ## Source verification
 
@@ -37,39 +45,41 @@ The signing primary matches the
 ```text
 Primary: F554A3687412CFFEBDEFE0A312F5F7B42F2B01E7
 Signer:  33DA8C9EAE0EAE8C73172C10822F6DF096D04874
-Archive: openvpn-2.7.9.tar.gz
-SHA256:  c42a6ed892ddfe2d6e3317a5040f19bec5827564affb2fe3f2b3904a94daacb1
+Archive: openvpn-2.7.10.tar.gz
+SHA256:  0584613ade97a5ab67bf3e7b99feaaf6a70d50f8a2600a66cc32ed2458d64d63
 ```
 
-Both [ci/Dockerfile](../ci/Dockerfile) and the
-[Debian test builder](../ci/debian/Dockerfile) pin this checksum. The retained
-2.7.8 local compatibility run used the existing ARM64 test image, built with
-its previously verified archive checksum
-`c070d1d2440b5a6fca6c2c68645c98cd492116ac36ef4f0946177115532c8e36`.
+Both [native tests](../ci/Dockerfile) and the
+[Debian test builder](../ci/debian/Dockerfile) pin this checksum.
+The builder's local OpenVPN package is a disposable fixture. Never install
+it on an operator host or publish it to the SupiVPN repository.
 
 ## Package availability and upgrade
 
-Debian 13 [trixie-backports](https://packages.debian.org/trixie-backports/openvpn)
-still provides `2.7.8-1~bpo13+1` on ARM64 and AMD64 at review time. The new
-SupiVPN package therefore accepts distribution revisions of **2.7.8 or 2.7.9**;
-setup and key bootstrap reject other versions, prereleases and numeric suffix
-lookalikes. This is not a promise of arbitrary 2.7.x compatibility.
+On the review date, [Debian 13 backports](https://packages.debian.org/trixie-backports/openvpn)
+listed `2.7.10-1~bpo13+1` for amd64 and arm64. This is outside the published
+v0.10.1 dependency range. If no compatible pair is available, wait for a
+compatible release or use a reviewed [local build](DEPLOYMENT_MANUAL.md#build-locally).
+Never force package dependencies. The node package bounds Debian revisions.
+Setup and key generation separately check the exact upstream version in the
+executable banner, including rejection of prereleases and unknown versions.
 
-Keep the documented 2.7.8 Debian installation path until a reviewed 2.7.9 package
-is available for the target distribution. Do not force dependencies, mix in
-testing/unstable repositories, or install the disposable CI OpenVPN fixture on a
-working server. The test default changes to 2.7.9 without silently requiring an
-unavailable distribution package. Once released, update SupiVPN before selecting
-2.7.9; the published v0.10.0 package dependency does not accept it.
+1. Retain the current packages, keys and configuration. Drain one node.
+2. Follow the [APT simulation](../DEPLOYMENT.md#install-dependencies-and-packages).
+   Upgrade SupiVPN before OpenVPN or install a compatible pair together.
+   For an existing host, keep its database layout and skip first-time setup.
+3. Check `/usr/sbin/openvpn --version`, restart the pair in the maintenance
+   window, and verify management readiness and a fresh bound login before
+   proceeding to the next node. Existing tunnels do not survive a daemon restart.
+4. If rollback is necessary, restore the previous compatible package pair with
+   its keys and configuration. v0.10.1 cannot be paired with 2.7.10. Account
+   for the loss of upstream security fixes when reverting the daemon.
 
-Schema 12, SAML ownership checks, active/blocked state, tls-crypt-v2 wrapping keys,
-profile credentials and UDP/TCP configuration remain unchanged. Existing bound
-profiles need no reissue. Drain and update one node at a time, verify management
-readiness and a fresh SAML connection, then continue. Roll back with the prior
-SupiVPN/OpenVPN pair and retained keys/configuration if needed. Updating only
-Lambda or the SupiVPN archive does not patch OpenVPN or preserve active tunnels
-across a daemon restart.
+Schema 12, SAML ownership checks, active/blocked state, tls-crypt-v2 wrapping
+keys, profile credentials and UDP/TCP configuration remain unchanged. Existing
+bound profiles need no reissue.
 
-See [dependency verification](DEPENDENCY_UPGRADE.md#verification-and-upgrade-boundaries)
-for local results and the PR for hosted CI. Linux/OpenSSL tests do not
-establish native Connect, Windows, FreeBSD or DCO acceptance.
+See [build checks](../BUILD.md#debian-packages) for the offline lifecycle tests
+and the additional weekly install using the current Debian package. The latter
+exercises APT resolution and key bootstrap on a clean container. Real systemd,
+native Connect, Windows and DCO acceptance require separate testing.

@@ -12,6 +12,25 @@ import repository_audit
 
 
 class DebianSourceTests(unittest.TestCase):
+    def test_backports_install_mounts_only_matching_packages_read_only(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(debian_packages, "run") as run:
+            work = Path(directory)
+            packages = [work / (name + "_1.deb") for name in
+                        ("supivpn", "supivpn-node", "supivpn-controller", "supivpn-cli")]
+            for package in packages + [work / "openvpn-test.deb", work / "supivpn-extra_1.deb"]:
+                package.touch()
+            debian_packages.check_backports(work, work, "amd64", "docker")
+            build, install = (call.args[0] for call in run.call_args_list)
+            self.assertEqual(build[build.index("--target") + 1], "backports")
+            self.assertEqual({arg for arg in install if arg.startswith("type=bind,")},
+                             {f"type=bind,source={p},target=/packages/{p.name},readonly" for p in packages})
+            run.reset_mock()
+            packages[0].unlink()
+            packages[0].symlink_to(work / "openvpn-test.deb")
+            with self.assertRaises(ValueError):
+                debian_packages.check_backports(work, work, "amd64", "docker")
+            self.assertFalse(any(call.args[0][1] == "run" for call in run.call_args_list))
+
     def test_release_changelog_and_source_times_are_deterministic_without_editing_checkout(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "repo"

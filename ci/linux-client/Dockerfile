@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Stanislav Kazachkov (SupiVPN).
 # SPDX-License-Identifier: AGPL-3.0-only
-ARG BASE_IMAGE=supivpn-openvpn-test:2.7.9-arm64
+ARG BASE_IMAGE=supivpn-openvpn-test:2.7.10-arm64
 FROM ${BASE_IMAGE}
 USER root
 ARG CLIENT_VERSION=27.2-1+1.1

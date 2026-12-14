@@ -171,11 +171,19 @@ func TestGeneratorFailureLeavesNoFileOrSecrets(t *testing.T) {
 }
 
 func TestWrongOpenVPNVersionRefused(t *testing.T) {
-	for _, version := range []string{"2.6.14", "2.7.7", "2.7.80", "2.7.90", "2.7.8_rc1", "2.7.9_rc1", "2.7.10"} {
+	for _, version := range []string{
+		"2.6.14", "2.7.7", "2.7.11", "2.7.80", "2.7.90", "2.7.100",
+		"2.7.8_rc1", "2.7.9_rc1", "2.7.10_rc1", "2.7.10~rc1", "2.7.10-rc1",
+	} {
 		t.Run(version, func(t *testing.T) {
 			dir := t.TempDir()
-			os.Chmod(dir, 0700)
-			i := Issuer{run: func(context.Context, ...string) ([]byte, error) {
+			if err := os.Chmod(dir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			i := Issuer{run: func(ctx context.Context, args ...string) ([]byte, error) {
+				if len(args) != 1 || args[0] != "--version" {
+					t.Fatal("attempted key generation with unsupported OpenVPN")
+				}
 				return []byte("OpenVPN " + version + " test"), nil
 			}}
 			if i.EnsureServerKey(context.Background(), filepath.Join(dir, "key")) == nil {
@@ -186,7 +194,7 @@ func TestWrongOpenVPNVersionRefused(t *testing.T) {
 }
 
 func TestSupportedOpenVPNVersions(t *testing.T) {
-	for _, version := range []string{"2.7.8", "2.7.9"} {
+	for _, version := range []string{"2.7.8", "2.7.9", "2.7.10"} {
 		t.Run(version, func(t *testing.T) {
 			i := Issuer{run: func(context.Context, ...string) ([]byte, error) {
 				return []byte("OpenVPN " + version + " test"), nil

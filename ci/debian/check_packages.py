@@ -58,7 +58,9 @@ def check(packages):
                     run("sh", "-n", str(script))
     controller_deps = run("dpkg-deb", "-f", str(files["supivpn-controller"]), "Depends")
     assert "openvpn" not in controller_deps and "postgresql" not in controller_deps
-    assert "supivpn-controller" not in run("dpkg-deb", "-f", str(files["supivpn-node"]), "Depends")
+    node_deps = run("dpkg-deb", "-f", str(files["supivpn-node"]), "Depends")
+    assert "supivpn-controller" not in node_deps
+    assert "openvpn (>= 2.7.8)" in node_deps and "openvpn (<< 2.7.11~)" in node_deps
     deps = run("dpkg-deb", "-f", str(files["supivpn"]), "Depends")
     for name in ("supivpn-node", "supivpn-controller", "supivpn-cli"):
         assert f"{name} (= {version})" in deps

@@ -300,11 +300,13 @@ def preflight(c=None):
     for path in paths:
         if path.exists() or path.is_symlink():
             raise SetupError("Existing SupiVPN configuration, database or state found; init never overwrites it")
-    versions = run(["dpkg-query", "-W", "-f=${Status} ${Version}\n", "supivpn", "supivpn-node", "supivpn-controller"]).decode().splitlines()
-    if len(versions) != 3 or len(set(versions)) != 1 or not versions[0].startswith("install ok installed "):
-        raise SetupError("Install matching versions of all three SupiVPN packages")
-    if not run(["/usr/sbin/openvpn", "--version"]).startswith((b"OpenVPN 2.7.8 ", b"OpenVPN 2.7.9 ")):
-        raise SetupError("OpenVPN 2.7.8 or 2.7.9 is required by this package version")
+    packages = ("supivpn", "supivpn-node", "supivpn-controller", "supivpn-cli")
+    versions = run(["dpkg-query", "-W", "-f=${Status} ${Version}\n", *packages]).decode().splitlines()
+    if len(versions) != len(packages) or len(set(versions)) != 1 or not versions[0].startswith("install ok installed "):
+        raise SetupError("Install matching versions of all four SupiVPN packages")
+    openvpn_version = run(["/usr/sbin/openvpn", "--version"])
+    if not openvpn_version.startswith((b"OpenVPN 2.7.8 ", b"OpenVPN 2.7.9 ", b"OpenVPN 2.7.10 ")):
+        raise SetupError("OpenVPN 2.7.8, 2.7.9 or 2.7.10 is required by this package version")
     if remote:
         if not Path(PSQL).is_file():
             raise SetupError("Install postgresql-client-18 for remote database setup")

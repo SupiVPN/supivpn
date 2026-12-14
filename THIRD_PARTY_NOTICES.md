@@ -28,7 +28,7 @@ retained in their headers. Those headers preserve released SQL checksums and
 impose no additional restriction on these files in this distribution.
 The source tree records the same override in `REUSE.toml`.
 
-## OpenVPN Community 2.7.8 and 2.7.9
+## OpenVPN Community 2.7.8, 2.7.9 and 2.7.10
 
 OpenVPN Community is a separate third-party VPN daemon, copyright OpenVPN Inc
 and other contributors, under GPL version 2 with the exceptions and
@@ -45,7 +45,7 @@ Current integration:
   The release archive and Lambda ZIP contain SupiVPN executables and their
   compiled Go dependencies, not the OpenVPN daemon.
 - The separate CI image defined by `ci/Dockerfile` builds and installs OpenVPN
-  2.7.9 from an upstream archive with a pinned SHA-256, recorded after verifying
+  2.7.10 from an upstream archive with a pinned SHA-256, recorded after verifying
   the upstream detached OpenPGP signature.
   An image built from this recipe contains OpenVPN and other system packages;
   its distribution has separate obligations described below.
@@ -58,7 +58,7 @@ linking exceptions do not change the license of OpenVPN itself.
 
 Sources:
 
-- [OpenVPN COPYING, release v2.7.9](https://github.com/OpenVPN/openvpn/blob/v2.7.9/COPYING).
+- [OpenVPN COPYING, release v2.7.10](https://github.com/OpenVPN/openvpn/blob/v2.7.10/COPYING).
 - [OpenVPN management interface](https://openvpn.net/community-docs/management-interface.html).
 - [GPLv2 terms, especially sections 1, 2, 3 and 6](https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
 - [FSF guidance on separate programs and aggregation](https://www.gnu.org/licenses/old-licenses/gpl-2.0-faq.html#MereAggregation).

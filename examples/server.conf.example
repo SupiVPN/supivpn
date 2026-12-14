@@ -1,4 +1,4 @@
-# OpenVPN Community 2.7.8 with management interface version >= 5.
+# OpenVPN Community 2.7.8, 2.7.9 or 2.7.10 with management interface version >= 5.
 # Run on the separate SupiVPN host, after supivpn has opened its Unix socket.
 port 1194
 proto udp4

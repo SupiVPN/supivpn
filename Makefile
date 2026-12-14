@@ -25,7 +25,7 @@ FUZZ_TIME ?= 20s
 FUZZ_SAML_TIME ?= $(FUZZ_TIME)
 GOVULNCHECK_VERSION := v1.11.0
 VULNCHECK := $(LOCAL)/tools/$(GOVULNCHECK_VERSION)/govulncheck
-OPENVPN_IMAGE ?= supivpn-openvpn-test:2.7.9-$(ARCH)
+OPENVPN_IMAGE ?= supivpn-openvpn-test:2.7.10-$(ARCH)
 OPENVPN_RUN ?= TestOpenVPN
 LINUX_CLIENT_IMAGE ?= supivpn-linux-client-test:$(ARCH)
 XMLSEC_IMAGE ?= supivpn-xmlsec-test:$(ARCH)
@@ -59,7 +59,7 @@ tag: export SUPIVPN_TAG_COMMIT := $(value COMMIT)
  xmlsec-image openvpn-image postgres-start postgres-stop test-db-restart \
   security security-source security-binaries deps-verify deps-check audit ci-test-coverage tag deb deb-test deb-vm-test test-setup-db
 
-.PHONY: okta-probe cli
+.PHONY: okta-probe cli deb-test-backports
 okta-probe: | $(LOCAL)/go.mod
 	@mkdir -p "$(LOCAL)/okta-ci"
 	@$(GO) build -race -o "$(LOCAL)/okta-ci/profile-probe" ./testdata/okta
@@ -70,6 +70,7 @@ help:
 	 'build / all       Build Linux binaries for the host architecture; ARCH=arm64 or amd64 overrides it' \
 	 'build-all         Build both ARM64 and AMD64 into local/<arch>/' \
 	 'deb / deb-test    Build Debian 13 packages + corresponding source; optionally check package lifecycle; ARCH=arm64|amd64' \
+	 'deb-test-backports Run deb-test and install with current Debian 13 backports OpenVPN (network required)' \
 	 'deb-vm-test       Build/check packages, then boot disposable Debian 13 with real systemd and VPN traffic' \
  'test-setup-db     Check remote setup against isolated PostgreSQL 18 with real TLS and migrations' \
 	 'ci-test-coverage  Ensure integration tags retain all ordinary Go source and test files' \
@@ -83,7 +84,7 @@ help:
 	 'vet               Go vet, including integration test code' \
 	 'integration       PostgreSQL 18 tests; requires local test DB + opt-in env' \
 	 'test-xmlsec       Independent XMLSec interoperability (Docker)' \
-	 'test-openvpn      Real OpenVPN 2.7.9 / two-node failover (Docker)' \
+	 'test-openvpn      Real OpenVPN 2.7.10 / two-node failover (Docker)' \
 	 'test-connect      Interactive local OpenVPN Connect expiry/reconnect test' \
 	 'fuzz              XML/C14N + signed-claim mutation fuzzing; FUZZ_TIME=20s each' \
 	 'fuzz-xml / fuzz-saml  Run one fuzz target' \
@@ -104,6 +105,9 @@ deb: | $(LOCAL)/go.mod
 
 deb-test: | $(LOCAL)/go.mod
 	@$(PYTHON) -B tools/debian_packages.py --arch "$(ARCH)" --go "$(GO)" --docker "$(DOCKER)" --test
+
+deb-test-backports: | $(LOCAL)/go.mod
+	@$(PYTHON) -B tools/debian_packages.py --arch "$(ARCH)" --go "$(GO)" --docker "$(DOCKER)" --backports
 
 deb-vm-test: | $(LOCAL)/go.mod
 	@$(PYTHON) -B tools/debian_packages.py --arch "$(ARCH)" --go "$(GO)" --docker "$(DOCKER)" --vm --vm-database "$(VM_DATABASE)" --vm-transport "$(VM_TRANSPORT)"

@@ -19,7 +19,7 @@ implementation and automated acceptance.
 
 | Package | Contents | Runtime requirements |
 | --- | --- | --- |
-| `supivpn-node` | Agent, profile/key bootstrap CLI, dedicated agent and OpenVPN units | OpenVPN Community 2.7.8 or 2.7.9, CA certificates, systemd |
+| `supivpn-node` | Agent, profile/key bootstrap CLI, dedicated agent and OpenVPN units | [Supported OpenVPN Community version](OPENVPN_UPGRADE.md), CA certificates, systemd |
 | `supivpn-controller` | Controller, explicit migration CLI, matching SQL and profile example | CA certificates, systemd, a reachable PostgreSQL 18 database |
 | `supivpn-cli` (from v0.8.0) | Local root-only operator frontend; no daemon | Matching node and controller on the same host, systemd; PostgreSQL may be external |
 | `supivpn` | Matching node, controller and CLI, `supivpn-setup` and its configuration templates | All three component packages, Python 3, OpenSSL, curl; PostgreSQL 18 for setup |
@@ -29,12 +29,13 @@ does not require a local controller; AWS transport remains available. The local
 Unix transport works only on a shared host: separate packages do not imply
 authenticated agent transport between arbitrary machines.
 
-This source branch accepts OpenVPN 2.7.8 and 2.7.9 distribution revisions;
-published v0.10.0 packages still accept only 2.7.8. Other upstream versions are
-rejected until tested. Do not force installation around this dependency.
-Debian 13 backports currently supplies 2.7.8 for both supported architectures.
-The OpenVPN package built in `ci/debian` is only a test fixture, not a supported
-distribution channel. See [OpenVPN requirements](OPENVPN_UPGRADE.md).
+Published v0.10.1 accepts Debian revisions of OpenVPN **2.7.8** and **2.7.9**.
+The unreleased v0.10.2 changes retain both and add **2.7.10**.
+On 14 December 2026, [trixie-backports](https://packages.debian.org/trixie-backports/openvpn)
+listed `2.7.10-1~bpo13+1` for amd64 and arm64. Check the actual transaction
+with [APT simulation](../DEPLOYMENT.md#install-dependencies-and-packages)
+before installation. If no compatible version is available, stop.
+Never force dependencies or deploy the `ci/debian` OpenVPN test fixture.
 
 ## Release packages
 
@@ -74,7 +75,7 @@ make deb-test ARCH=amd64
 copying it, verify and vendor Go dependencies, then build offline inside Debian
 13 using the pinned Go SDK. No home directory, credentials, Docker socket or Git
 metadata enters the builder. Outputs are kept in a new `local/debian/<arch>/build-*`
-directory on every run: three `.deb` files, the native source archive with vendored
+directory on every run with four `.deb` files, the native source archive with vendored
 dependencies, `.dsc`, `.changes`, `.buildinfo` and an input SHA-256 inventory.
 These development outputs are unsigned. Distribute matching source with binaries;
 the release workflow described above supplies signing/provenance for official assets.
@@ -93,6 +94,16 @@ changes on install/upgrade and stop only their own services on removal.
 They run without a systemd PID 1 and
 therefore do not establish running-service upgrade, boot, crash recovery,
 sandbox enforcement or real tunnel acceptance. Those require a clean Debian VM.
+
+To check the OpenVPN package currently available in Debian 13 backports, run
+the following targets. Each runs the regular package checks and then tests
+installation with `openvpn/trixie-backports` in a disposable environment.
+This extra check needs network access and also runs on the CI schedule.
+
+```sh
+make deb-test-backports ARCH=arm64
+make deb-test-backports ARCH=amd64
+```
 
 ### Disposable VM checks
 

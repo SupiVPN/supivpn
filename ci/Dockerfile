@@ -7,13 +7,13 @@ FROM ${GO_IMAGE} AS go
 FROM ${POSTGRES_IMAGE}
 COPY --from=go /usr/local/go /usr/local/go
 ENV PATH="/usr/local/go/bin:${PATH}"
-ARG OPENVPN_SHA256=c42a6ed892ddfe2d6e3317a5040f19bec5827564affb2fe3f2b3904a94daacb1
-ARG OPENVPN_VERSION=2.7.9
+ARG OPENVPN_SHA256=0584613ade97a5ab67bf3e7b99feaaf6a70d50f8a2600a66cc32ed2458d64d63
+ARG OPENVPN_VERSION=2.7.10
 RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 python3-yaml xmlsec1 ca-certificates curl gnupg git \
     build-essential pkg-config libssl-dev liblzo2-dev liblz4-dev libcap-ng-dev \
     iproute2 iptables && rm -rf /var/lib/apt/lists/*
-RUN test "${OPENVPN_VERSION}" = "2.7.9" && \
+RUN test "${OPENVPN_VERSION}" = "2.7.10" && \
     test "${#OPENVPN_SHA256}" = 64 && \
     curl --fail --show-error --proto '=https' --tlsv1.2 \
       "https://build.openvpn.net/downloads/releases/openvpn-${OPENVPN_VERSION}.tar.gz" -o /tmp/openvpn.tar.gz && \

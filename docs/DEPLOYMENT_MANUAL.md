@@ -12,7 +12,7 @@ For policy choices rather than installation steps, see the
 [paired group/pool examples](GROUPS.md#selection-and-policy-example).
 
 This guide takes a fresh **Debian 13** server to a SAML-authenticated VPN using
-the `supivpn` metapackage, `supivpn-node`, `supivpn-controller` and systemd.
+the `supivpn` metapackage, `supivpn-node`, `supivpn-controller`, `supivpn-cli` and systemd.
 PostgreSQL 18, the controller and the VPN node share one host. The agent talks
 to the controller over a private Unix socket; no AWS account is needed.
 This is the same minimal evaluation deployment as the short guide, with manual
@@ -78,7 +78,7 @@ test -c /dev/net/tun
 timedatectl status
 apt-get update
 apt-get upgrade
-apt-get install ca-certificates curl openssl python3 nftables certbot iproute2 iputils-ping
+apt-get install ca-certificates curl gnupg openssl python3 nftables certbot iproute2 iputils-ping
 ```
 
 Expect Debian 13, `amd64` or `arm64`, systemd 257 or newer, and synchronized time.
@@ -91,15 +91,16 @@ Outbound DNS, time synchronization, HTTPS and APT access must work.
 
 ### OpenVPN
 
-Published v0.10.0 packages require **OpenVPN Community 2.7.8**. This source branch
-also accepts **2.7.9**; that change is not yet released. See the
-[upgrade review](OPENVPN_UPGRADE.md). Installing Debian's default OpenVPN without
-checking its version is insufficient.
+Published v0.10.1 packages accept **OpenVPN Community 2.7.8 and 2.7.9**.
+The [unreleased v0.10.2 changes](OPENVPN_UPGRADE.md) also accept **2.7.10**.
+On 14 December 2026, [trixie-backports](https://packages.debian.org/trixie-backports/openvpn)
+listed `2.7.10-1~bpo13+1` for amd64 and arm64. If only 2.7.10 is available,
+wait for compatible SupiVPN packages or build from a reviewed compatible
+commit as described below.
 
-At the time of writing, Debian provides `2.7.8-1~bpo13+1` for both supported
-architectures in [trixie-backports](https://packages.debian.org/trixie-backports/openvpn).
-Add that signed repository following the
-[Debian backports instructions](https://backports.debian.org/Instructions/):
+Enable the signed repository once using the
+[Debian backports instructions](https://backports.debian.org/Instructions/).
+Check availability now and install OpenVPN together with SupiVPN below.
 
 ```bash
 cat > /etc/apt/sources.list.d/debian-backports.sources <<'EOF'
@@ -110,28 +111,24 @@ Components: main
 Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
 EOF
 chmod 0644 /etc/apt/sources.list.d/debian-backports.sources
-apt-get update
+apt-get --error-on=any update
 apt-cache policy openvpn
 apt-cache madison openvpn
-apt-get --simulate install openvpn=2.7.8-1~bpo13+1
-apt-get install openvpn=2.7.8-1~bpo13+1
-/usr/sbin/openvpn --version
 ```
 
-Expect `OpenVPN 2.7.8` on the first line. If this Debian revision is superseded,
-review and select an available revision of upstream 2.7.8. Stop if none is
-available; do not use testing/unstable packages, force dependencies, or install
-the `ci/debian` OpenVPN test fixture on this server. Do not hold a vulnerable
-version indefinitely: a future security update outside the accepted range
-requires a corresponding SupiVPN compatibility update.
+The default APT candidate can differ from the version in backports. If no
+supported version is available, stop. Never force dependencies, mix Debian
+testing or unstable into this host, or install the `ci/debian` test fixture.
+A security update outside the supported range requires a SupiVPN compatibility review.
 
 ### SupiVPN
 
-Prefer the ready-made packages from a GitHub Release containing `.deb` assets.
-Follow [download and signature verification](RELEASES.md#download-and-verify-supivpn),
-then install the matching files on the VM. Releases v0.5.0 and earlier have no
-Debian assets. Skip the workstation build below when using verified release
-packages; use their version/architecture download directory in the install block.
+For a compatible GitHub Release, follow
+[download and signature verification](RELEASES.md#download-and-verify-supivpn)
+on the VM. The script sets the `debs` array to the verified files. Stay in
+that Bash session and skip to [installation](#install-the-packages).
+
+### Build locally
 
 For a local build fallback, on a **build workstation**, use a reviewed checkout
 with Go from `go.mod`,
@@ -148,38 +145,55 @@ make deb-test ARCH=amd64
 ```
 
 Use `ARCH=arm64` for an ARM64 server. The final build message names a new
-`local/debian/<arch>/build-*` directory containing the three `.deb` files and
+`local/debian/<arch>/build-*` directory containing the four `.deb` files and
 their matching vendored source, `.dsc`, `.changes` and `.buildinfo` files.
 Keep this directory and the source commit as your installation record.
 Optional `make deb-vm-test ARCH=amd64` adds real Debian VM acceptance before
 installation; see [build prerequisites and evidence](DEBIAN_PACKAGING.md).
 
-Transfer only the three intended `.deb` files over authenticated SSH into a new
+Transfer only the four intended `.deb` files over authenticated SSH into a new
 directory on the server, such as `/root/supivpn-packages/`. Compare their SHA-256
 hashes on both hosts (`sha256sum` on Linux, `shasum -a 256` on macOS).
 This detects transfer errors; it does not turn unsigned local builds into signed
 release artifacts. The Linux binary tarballs are not Debian packages; select
 the `.deb` assets.
 
-Back on the **Debian server**, with exactly one version of each package present:
+For a local build only, enter the transfer directory on the **Debian server**
+and select the four packages you checked.
 
 ```bash
 cd /root/supivpn-packages
-dpkg-deb --info ./supivpn-node_*.deb
-dpkg-deb --info ./supivpn-controller_*.deb
-dpkg-deb --info ./supivpn_*_all.deb
-apt-get --simulate install ./supivpn-node_*.deb ./supivpn-controller_*.deb ./supivpn_*_all.deb
-apt-get install ./supivpn-node_*.deb ./supivpn-controller_*.deb ./supivpn_*_all.deb
-dpkg-query -W supivpn supivpn-node supivpn-controller openvpn
-systemctl is-active supivpn-controller supivpn-node supivpn-openvpn
-systemctl is-enabled supivpn-controller supivpn-node supivpn-openvpn
+debs=(./supivpn-node_*.deb ./supivpn-controller_*.deb ./supivpn-cli_*.deb ./supivpn_*_all.deb)
 ```
 
-The SupiVPN packages must have matching versions and the correct architecture.
-The last two commands are expected to return nonzero: services are initially
-inactive and disabled/static. Installation does not create keys, configure a
-VPN, run SQL migrations or start services. Use only the SupiVPN units; do not
-also start an `openvpn-server@...` instance for this configuration.
+### Install the packages
+
+Check all four packages and simulate installation with OpenVPN from backports.
+
+```bash
+set -euo pipefail
+test "${#debs[@]}" -eq 4
+for deb in "${debs[@]}"; do
+  dpkg-deb --info "$deb"
+done
+apt-get --simulate --no-remove install openvpn/trixie-backports "${debs[@]}"
+```
+
+Require exactly one of each package, matching SupiVPN versions, the correct
+architecture and a supported OpenVPN version. Stop if APT fails or proposes
+removals or downgrades. Otherwise install and verify the actual versions.
+
+```bash
+apt-get --no-remove install openvpn/trixie-backports "${debs[@]}"
+dpkg-query -W supivpn supivpn-node supivpn-controller supivpn-cli openvpn
+/usr/sbin/openvpn --version
+systemctl show --property=Id,ActiveState,UnitFileState supivpn-controller supivpn-node supivpn-openvpn
+```
+
+Expect `ActiveState=inactive` and `UnitFileState=disabled` or `static`.
+Installation does not create keys, configure a VPN, run SQL migrations or
+start services. Use only the SupiVPN units. Do not start a separate
+`openvpn-server@...` instance for this configuration.
 
 ## 3. Prepare certificates and the wrapping key
 
@@ -615,8 +629,8 @@ OpenVPN/management and lease readiness.
 On an external computer, use a current OpenVPN Connect release supporting the
 SAML browser flow (`IV_SSO=webauth`) and `tls-crypt-v2`. A generally supported
 minimum client version has not yet been established; record the exact client
-version and OS you test. The automated VM suite uses a Community 2.7.9 test
-client and synthetic SAML; it does not prove your Connect UI or real IdP works.
+version and OS you test. The automated VM suite uses a Community test client
+and synthetic SAML. Verify your Connect UI and real IdP separately.
 
 1. Open `https://login.example.test:8443/profile` in the browser. Check that the
    HTTPS certificate is trusted and the redirect reaches your intended IdP.
@@ -727,7 +741,7 @@ tunnels when authorization leases expire; restoration requires fresh admission.
 
 | Symptom | Check |
 | --- | --- |
-| APT cannot satisfy `openvpn` | Architecture and available 2.7.8 Debian revision; never force dependencies |
+| APT cannot satisfy `openvpn` | Compare `apt-cache madison openvpn` with the [versions supported by your SupiVPN release](#openvpn). Use `openvpn/trixie-backports` in the simulation. |
 | Controller cannot start | JSON syntax, file ownership, environment file, IdP metadata and certificate paths |
 | Controller `/healthz` is not 200 | PostgreSQL service, verified TLS name/CA, runtime password, grants and successful migrations |
 | Node peer authentication fails | Actual `supivpn-controller` UID, `agent_uid: 0`, matching node ID and socket paths |
@@ -757,7 +771,7 @@ An incompatible downgrade or old database snapshot can revive stale authorizatio
 state; follow [database upgrade guidance](POSTGRES.md#reconnect-and-migrations)
 and [recovery](RECOVERY.md). Never delete `/var/lib/supivpn-node` as a repair.
 
-**Removal:** removing the metapackage alone does not directly remove its two
+**Removal:** removing the metapackage alone does not directly remove its three
 components, but APT autoremove may do so unless they are marked manual.
 Component removal stops its services. Purge deliberately retains operator
 configuration, keys, persistent generation state and the controller account.
@@ -766,14 +780,13 @@ explicit decommissioning cleanup.
 
 ## What has been verified
 
-The [Debian VM suite](DEBIAN_PACKAGING.md#disposable-vm-checks) has passed
-on amd64 and arm64 with real systemd, restricted database roles and verified TLS,
+The [Debian VM suite](DEBIAN_PACKAGING.md#disposable-vm-checks) exercises
+amd64 and arm64 with real systemd, restricted database roles and verified TLS,
 signed synthetic SAML, profile issuance, actual tunnel traffic, process crashes,
 controller/database outages, session expiry/reconnect, reboot and package upgrades.
 It uses an isolated OpenVPN build and synthetic certificates/IdP.
 
-The commands here are an operator procedure assembled from those tested paths.
-Public ACME issuance, the Debian backports package, your actual IdP/Connect client,
-provider firewall and private-network routing require the checks above in your
-environment; they are not covered by that VM result. Signed `.deb` distribution,
-multi-host deployment, Lambda/IaC and container deployment are outside this guide.
+The [backports check](DEBIAN_PACKAGING.md) installs Debian's OpenVPN package
+and verifies key generation in a separate container. Verify service startup,
+public ACME issuance, your IdP and Connect client, provider firewall and
+private-network routing on your host before admitting users.
