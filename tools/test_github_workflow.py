@@ -312,7 +312,7 @@ class WorkflowTests(unittest.TestCase):
             self.assertNotIn("secrets.", str(job))
 
     def test_actions_are_pinned_and_checkouts_do_not_retain_tokens(self):
-        for name in ("checks.yml", "release.yml", "codeql.yml"):
+        for name in ("checks.yml", "release.yml", "codeql.yml", "okta.yml"):
             config = self.workflow(name)
             for job in config["jobs"].values():
                 self.assertIn("timeout-minutes", job)

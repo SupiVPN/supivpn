@@ -8,7 +8,7 @@ using [SECURITY.md](SECURITY.md).
 
 ## Local development
 
-Use Go **1.27.4 or newer**, Python **3.11 or newer**, Git, Make and a C compiler for Go's
+Use Go **1.27.5 or newer**, Python **3.11 or newer**, Git, Make and a C compiler for Go's
 race detector. macOS on Apple Silicon is supported. Docker is optional for unit
 tests and required for the disposable PostgreSQL, OpenVPN and XMLSec suites.
 No cloud account, real IdP, deployment repository or production credential is required.

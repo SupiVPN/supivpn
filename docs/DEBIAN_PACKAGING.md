@@ -79,7 +79,7 @@ dependencies, `.dsc`, `.changes`, `.buildinfo` and an input SHA-256 inventory.
 These development outputs are unsigned. Distribute matching source with binaries;
 the release workflow described above supplies signing/provenance for official assets.
 
-The source package uses debhelper 13. Its build environment must supply Go 1.27.4
+The source package uses debhelper 13. Its build environment must supply Go 1.27.5
 and `vendor/`; `debian/rules` verifies the SDK and never downloads dependencies.
 The provided builder supplies this SDK explicitly because the stable Debian Go
 package need not match the project. Maintainer scripts never download software.

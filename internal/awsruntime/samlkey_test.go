@@ -7,6 +7,7 @@ package awsruntime
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/credentials/endpointcreds"
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager"
 )
 
@@ -68,6 +70,43 @@ func TestSAMLSecretSDKFailureBoundaries(t *testing.T) {
 				t.Fatalf("unexpected retry/deadline behavior: calls=%d, context=%v", calls.Load(), ctx.Err())
 			}
 		})
+	}
+}
+
+// A rejected signing identity must be refreshed within the existing two attempts.
+func TestSAMLSecretSDKExpiredIdentity(t *testing.T) {
+	var issued, requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/identity" {
+			n := issued.Add(1)
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprintf(w, `{"AccessKeyId":"TEST%d","SecretAccessKey":"fixture","Token":"session-%d","Expiration":%q}`,
+				n, n, time.Now().Add(time.Hour).UTC().Format(time.RFC3339))
+			return
+		}
+		n := requests.Add(1)
+		if r.Method != http.MethodPost || r.Header.Get("X-Amz-Security-Token") != fmt.Sprintf("session-%d", n) {
+			t.Error("expected a signed request with the current test identity")
+		}
+		w.Header().Set("Content-Type", "application/x-amz-json-1.1")
+		if n == 1 {
+			w.WriteHeader(http.StatusBadRequest)
+			io.WriteString(w, `{"__type":"ExpiredToken"}`)
+			return
+		}
+		fmt.Fprintf(w, `{"ARN":%q,"VersionStages":["AWSCURRENT"],"SecretString":"fixture"}`, testSAMLSecretARN)
+	}))
+	defer server.Close()
+	provider := endpointcreds.New(server.URL+"/identity", func(o *endpointcreds.Options) {
+		o.HTTPClient = server.Client()
+	})
+	client := secretsmanager.NewFromConfig(aws.Config{
+		Region: "eu-west-1", Credentials: aws.NewCredentialsCache(provider),
+		HTTPClient: server.Client(), RetryMaxAttempts: 2,
+	}, func(o *secretsmanager.Options) { o.BaseEndpoint = aws.String(server.URL) })
+	value, err := readSAMLPrivateKey(t.Context(), client, testSAMLSecretARN)
+	if err != nil || string(value) != "fixture" || requests.Load() != 2 || issued.Load() != 2 {
+		t.Fatalf("unexpected identity refresh: requests=%d identities=%d err=%v", requests.Load(), issued.Load(), err)
 	}
 }
 

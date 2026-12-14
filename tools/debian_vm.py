@@ -13,11 +13,11 @@ import tempfile
 import time
 import uuid
 
-IMAGE_VERSION = "20261021-2638"
+IMAGE_VERSION = "20261209-2687"
 # From the official Debian cloud image SHA512SUMS, over authenticated HTTPS.
 IMAGE_SHA512 = {
-    "arm64": "0720988fd560dfa1d2975c4a1e4c39e3903ffd0f68e75be9e171f889cdbb53b7763dc9c54e951afc34055c6110b3b415196778e468a50bf26d294730a7f8eabe",
-    "amd64": "70ef6adc1c16155f8d575731b37d0f976d1c60b6144ac3f57914a3f4b30b202b69584d5d143aa39da0f0fe81df9e5b698909c0d94c7d91c6f6c4bb6581ead5f0",
+    "arm64": "926d2b1d837b0ea2fbca66cebf07344f3510762e18f3d0a21c7688cc9992a6f099d0a4e5cd6ad28c8e0a45cc40f6849e5c9f46a61c392199ecade94a27bc92fc",
+    "amd64": "57c43b80ddfa1d097bbc97d4cade1b13e6804bbd292e529354a5abe492e43a4f9b215f38ec6229cd517621caa2970fba7905a3df5b7869de26faa42e5ad77795",
 }
 
 
