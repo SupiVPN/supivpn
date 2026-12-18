@@ -92,6 +92,7 @@ type remoteAgent struct {
 }
 
 const maxRemoteJobs = 2 * maxConnections
+const remoteWorkerInterval = 250 * time.Millisecond
 
 func (r *remoteAgent) canRegister(e clientEvent) bool {
 	return e.cid <= math.MaxInt64 && e.kid <= math.MaxInt64 && len(r.jobs) < maxRemoteJobs
@@ -156,7 +157,7 @@ func (a *agent) startRemote(ctx context.Context) (func(), error) {
 func (a *agent) remoteEvents(ctx context.Context, m *management) {
 	// At most four calls per second per node, including retries and cancellations.
 	// Idle nodes send only one lease heartbeat every 15 seconds.
-	ticker := time.NewTicker(250 * time.Millisecond)
+	ticker := time.NewTicker(remoteWorkerInterval)
 	defer ticker.Stop()
 	for {
 		select {
@@ -181,6 +182,7 @@ func (a *agent) nextRemoteLocked() *remoteJob {
 			if j.phase == "cancel" || j.phase == "ack" && j.outcome == "applied" {
 				// An uncertain release/ACK must not leak a user's slot indefinitely.
 				// Stop the node heartbeat; slot reuse requires fencing or a clean restart.
+				a.logEvent("controller.delivery_expired", j.conn, slog.String("operation", j.phase))
 				a.management.close()
 				return nil
 			}
@@ -369,14 +371,17 @@ func (a *agent) remoteStep(ctx context.Context) {
 	switch phase {
 	case "register":
 		c.proof.Secret = ""
-		remaining := int(c.expires.Sub(a.now()).Seconds())
-		if remaining <= 0 {
+		err := a.requestBrowserLocked(c, a.remote.publicURL)
+		if errors.Is(err, controller.ErrLoginExpired) {
+			// A refused login still needs DISCONNECT or STATUS before cancel.
+			// The expired login deadline cannot serve as a cancel deadline.
 			a.refuseRemoteLocked(c)
-			j.phase = "cancel"
+			a.finishRemoteLocked(j)
 			return
 		}
-		if a.requestBrowserLocked(c, a.remote.publicURL) != nil {
-			a.management.close()
+		if err != nil {
+			a.clientFailureLocked(c.cid, err)
+			a.finishRemoteLocked(j)
 			return
 		}
 		j.phase = "fetch"
@@ -390,13 +395,26 @@ func (a *agent) remoteStep(ctx context.Context) {
 		if !a.validRemoteDecision(c, d) {
 			a.logEvent("controller.decision_rejected", c)
 			a.refuseRemoteLocked(c)
-			j.phase = "cancel"
+			a.finishRemoteLocked(j)
+			return
+		}
+		// The one-second polling delay applies to fetch, never to the first
+		// ACK. A due heartbeat always takes its tick first.
+		j.deadline = minTime(j.deadline, d.ExpiresAt)
+		j.due = time.Time{}
+		ackAt := a.now().Add(remoteWorkerInterval)
+		if !ackAt.Before(a.remote.heartbeatDue) {
+			ackAt = ackAt.Add(remoteWorkerInterval)
+		}
+		if d.DenialReason == "" && !ackAt.Before(j.deadline) {
+			a.logEvent("controller.decision_rejected", c)
+			a.refuseRemoteLocked(c)
+			a.finishRemoteLocked(j)
 			return
 		}
 		if d.DenialReason == controller.ConnectionRetryReason {
 			j.retryAt = a.now().Add(controller.ConnectionRetrySeconds * time.Second)
 			j.phase, j.decisionID, j.outcome = "ack", d.ID, "denied"
-			j.deadline = minTime(j.deadline, d.ExpiresAt)
 			return
 		}
 		outcome := "applied"
@@ -408,13 +426,26 @@ func (a *agent) remoteStep(ctx context.Context) {
 			Username:  d.Username,
 			GroupName: d.GroupName, DenialReason: d.DenialReason, SessionExpiresAt: d.SessionExpiresAt, SessionUnlimited: d.SessionUnlimited,
 		})
+		if errors.Is(err, controller.ErrLoginExpired) {
+			// The CID disappeared. Ordered cleanup owns the cancellation.
+			a.finishRemoteLocked(j)
+			return
+		}
 		if errors.Is(err, controller.ErrGroupDenied) {
 			outcome = "denied"
 		} else if err != nil {
 			outcome = "failed"
 		}
 		j.phase, j.decisionID, j.outcome = "ack", d.ID, outcome
-		j.deadline = minTime(j.deadline, d.ExpiresAt)
+		if outcome == "applied" {
+			// Reserve the next non-heartbeat tick for the first ACK. A retry
+			// returns to normal round robin and retains its backoff.
+			jobs := a.remote.jobs
+			if i := slices.Index(jobs, j); i > 0 {
+				copy(jobs[1:i+1], jobs[:i])
+				jobs[0] = j
+			}
+		}
 	}
 }
 func minTime(a, b time.Time) time.Time {

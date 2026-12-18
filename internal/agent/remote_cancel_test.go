@@ -78,6 +78,7 @@ func TestCancellationRetryDoesNotRelaxLiveSessionDeadlines(t *testing.T) {
 			c := &connection{cid: 7, kid: 2, active: true, expires: start.Add(time.Hour)}
 			a.connections[7] = c
 			a.remote.jobs = []*remoteJob{{conn: c, phase: "ack", outcome: "applied", deadline: start.Add(time.Second)}}
+			logs := captureAudit(t, a)
 			if phase == "unconfirmed-cancel" {
 				a.remote.jobs[0].phase = "cancel"
 			}
@@ -89,6 +90,12 @@ func TestCancellationRetryDoesNotRelaxLiveSessionDeadlines(t *testing.T) {
 			a.remoteStep(context.Background())
 			if a.readyLocked() {
 				t.Fatal("expired live ACK or lease did not stop the listener")
+			}
+			if phase != "cancel" {
+				row := auditRow(t, logs, "controller.delivery_expired", c.cid)
+				if row["operation"] != a.remote.jobs[0].phase {
+					t.Fatal("missing operation on the expired delivery")
+				}
 			}
 		})
 	}

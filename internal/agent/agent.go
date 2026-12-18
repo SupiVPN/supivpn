@@ -137,14 +137,33 @@ func (a *agent) commandLocked(command string) error {
 	return a.management.command(command)
 }
 
-func (a *agent) denyLocked(e clientEvent) {
-	if a.commandLocked(fmt.Sprintf("client-deny %d %d \"SSO required or expired\"", e.cid, e.kid)) != nil {
-		// An uncertain authorization result is not recoverable within this process.
+// A caller can hold mu while DISCONNECT is already queued. A negative reply
+// alone proves nothing about the old key or the client's current presence.
+func (a *agent) clientFailureLocked(cid uint64, err error) error {
+	if !errors.Is(err, errManagementRejected) || !a.management.clientAbsent(cid) {
+		a.logEvent("vpn.client_command_failed", a.connections[cid], slog.Uint64("cid", cid))
 		a.management.close()
+		return controller.ErrUnavailable
 	}
+	c := a.connections[cid]
+	if c != nil {
+		// Invalidate login immediately. Only the ordered event handler may
+		// release the address and enqueue the controller cancellation.
+		c.closing = true
+		delete(a.tickets, c.ticket)
+	}
+	a.logEvent("vpn.client_gone", c, slog.Uint64("cid", cid))
+	return controller.ErrLoginExpired
 }
 
-func (a *agent) denyConnectionLocked(c *connection, reason string) {
+func (a *agent) denyLocked(e clientEvent) error {
+	if err := a.commandLocked(fmt.Sprintf("client-deny %d %d \"SSO required or expired\"", e.cid, e.kid)); err != nil {
+		return a.clientFailureLocked(e.cid, err)
+	}
+	return nil
+}
+
+func (a *agent) denyConnectionLocked(c *connection, reason string) error {
 	c.closing = true
 	c.disconnectReason = reason
 	delete(a.tickets, c.ticket)
@@ -152,12 +171,12 @@ func (a *agent) denyConnectionLocked(c *connection, reason string) {
 		// The agent has already waited; some native clients ignore backoff
 		// over TCP. Never delegate the admission delay to the client.
 		command := fmt.Sprintf("client-deny %d %d \"Connection limit\" \"TEMP[backoff 1,advance no]: Retry with a fresh sign-in\"", c.cid, c.kid)
-		if a.commandLocked(command) != nil {
-			a.management.close()
+		if err := a.commandLocked(command); err != nil {
+			return a.clientFailureLocked(c.cid, err)
 		}
-	} else {
-		a.denyLocked(clientEvent{cid: c.cid, kid: c.kid})
+		return nil
 	}
+	return a.denyLocked(clientEvent{cid: c.cid, kid: c.kid})
 }
 
 // A successful kill command is not proof of disconnection. Keep the IP/slot
@@ -235,9 +254,12 @@ func (a *agent) handleEvent(e clientEvent) {
 			a.remote.enqueue(c)
 			return
 		}
-		if a.requestBrowserLocked(c, a.origin.String()) != nil {
-			a.removeLocked(c)
-			a.management.close()
+		if err := a.requestBrowserLocked(c, a.origin.String()); err != nil {
+			if errors.Is(err, controller.ErrLoginExpired) {
+				a.closeClientLocked(c, "pending_auth_expired")
+			} else {
+				a.clientFailureLocked(c.cid, err)
+			}
 			return
 		}
 		a.logEvent("vpn.browser_auth_requested", c)
@@ -246,8 +268,9 @@ func (a *agent) handleEvent(e clientEvent) {
 		if c != nil && a.config.ProfileBinding == "required" {
 			digest, err := e.proof.Digest()
 			if err != nil || subtle.ConstantTimeCompare(digest[:], c.proofDigest[:]) != 1 {
-				a.denyLocked(e)
-				a.closeClientLocked(c, "reauthentication_refused")
+				if a.denyLocked(e) == nil {
+					a.closeClientLocked(c, "reauthentication_refused")
+				}
 				return
 			}
 		}
@@ -258,17 +281,19 @@ func (a *agent) handleEvent(e clientEvent) {
 			return
 		}
 		if c == nil || c.closing || !c.active || !c.sessionValid(a.now()) {
-			a.denyLocked(e)
+			if a.denyLocked(e) != nil {
+				return
+			}
 			// client-deny alone may leave the old TLS key alive until it expires.
 			if c != nil {
 				a.closeClientLocked(c, "reauthentication_refused")
-			} else if a.commandLocked(fmt.Sprintf("client-kill %d", e.cid)) != nil {
-				a.management.close()
+			} else if err := a.commandLocked(fmt.Sprintf("client-kill %d", e.cid)); err != nil {
+				a.clientFailureLocked(e.cid, err)
 			}
 			return
 		}
-		if a.commandLocked(fmt.Sprintf("client-auth-nt %d %d", e.cid, e.kid)) != nil {
-			a.management.close()
+		if err := a.commandLocked(fmt.Sprintf("client-auth-nt %d %d", e.cid, e.kid)); err != nil {
+			a.clientFailureLocked(e.cid, err)
 		} else {
 			if e.peer.IsValid() {
 				c.peer = e.peer

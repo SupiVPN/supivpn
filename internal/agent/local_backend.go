@@ -96,7 +96,9 @@ func (a *agent) Complete(ctx context.Context, pending controller.Pending, decisi
 			}
 		}
 		if count >= decision.MaxConnections {
-			a.denyConnectionLocked(c, "connection_limit")
+			if err := a.denyConnectionLocked(c, "connection_limit"); err != nil {
+				return err
+			}
 			a.logEvent("vpn.authorization_denied", c, slog.String("reason", "connection_limit"))
 			return controller.ErrConnectionLimit
 		}
@@ -131,24 +133,25 @@ func (a *agent) applyAuthorizationLocked(c *connection, decision controller.Auth
 		}
 	}
 	if reason != "" {
-		a.denyConnectionLocked(c, reason)
+		if err := a.denyConnectionLocked(c, reason); err != nil {
+			return err
+		}
 		a.logEvent("vpn.authorization_denied", c, slog.String("reason", reason))
 		return controller.ErrGroupDenied
 	}
 	delete(a.tickets, c.ticket) // One-time redemption, before issuing the command.
-	c.active = true
-	c.username = decision.Username
-	c.expires = decision.SessionExpiresAt
-	c.sessionUnlimited = decision.SessionUnlimited
 	if a.pools != nil {
 		err = a.management.authorizeIPv4(c.cid, c.kid, c.address, a.pools.netmask())
 	} else {
 		err = a.commandLocked(fmt.Sprintf("client-auth-nt %d %d", c.cid, c.kid))
 	}
 	if err != nil {
-		a.management.close()
-		return controller.ErrUnavailable
+		return a.clientFailureLocked(c.cid, err)
 	}
+	c.active = true
+	c.username = decision.Username
+	c.expires = decision.SessionExpiresAt
+	c.sessionUnlimited = decision.SessionUnlimited
 	a.logEvent("vpn.authorization_applied", c)
 	return nil
 }

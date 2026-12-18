@@ -5,11 +5,55 @@ package agent
 
 import (
 	"context"
+	"strings"
 	"testing"
+	"time"
 
 	"supivpn/internal/agentapi"
 	"supivpn/internal/agentclient"
 )
+
+func TestLateRefusalWaitsForConfirmedDisconnect(t *testing.T) {
+	for _, phase := range []string{"register", "fetch"} {
+		t.Run(phase, func(t *testing.T) {
+			now := time.Now()
+			deadline := now.Add(30 * time.Second)
+			cancels := 0
+			a, commands := remoteFixture(t, remoteAPIFunc(func(_ context.Context, op string, _ agentclient.Request) (*agentapi.Decision, error) {
+				if op == phase {
+					now = deadline.Add(-time.Millisecond)
+					if op == "fetch" {
+						d := allowedRemoteDecision(coreGroup)
+						d.ExpiresAt = now
+						return d, nil
+					}
+				}
+				if op == "cancel" {
+					cancels++
+				}
+				return nil, nil
+			}))
+			a.config.PendingSeconds = 30
+			a.now = func() time.Time { return now }
+			if phase == "register" {
+				a.handleEvent(clientEvent{kind: "CONNECT", cid: 7, kid: 2, sso: "webauth"})
+			} else {
+				connectRemote(t, a, commands)
+			}
+			remoteStepNow(a)
+			now = deadline
+			a.remoteStep(context.Background())
+			if !a.readyLocked() || cancels != 0 || len(commands) != 1 || !strings.HasPrefix(<-commands, "client-deny 7 2 ") {
+				t.Fatal("late refusal stopped management or cancelled an unconfirmed disconnect")
+			}
+			a.handleEvent(clientEvent{kind: "DISCONNECT", cid: 7})
+			a.remoteStep(context.Background())
+			if cancels != 1 || len(a.remote.jobs) != 0 {
+				t.Fatal("confirmed disconnect did not release its registration")
+			}
+		})
+	}
+}
 
 // A rejected profile has no controller login to cancel. It must not restart
 // the listener and disconnect unrelated, already authorized clients.
