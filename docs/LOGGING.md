@@ -165,6 +165,8 @@ identifies just one Lambda invocation and must not replace it.
 | `vpn.tunnel_established`, `vpn.disconnected` | Verified tunnel identity, VPN address and last observed peer endpoint; INFO |
 | `vpn.browser_auth_requested`, `vpn.authorization_applied`, `vpn.session_expired` | VPN authentication/session lifecycle; INFO |
 | `vpn.authentication_refused`, `vpn.authorization_denied` | Local capacity/authorization rejection; WARN |
+| `vpn.client_gone` | INFO. OpenVPN rejected a command and confirmed the client had already left |
+| `vpn.client_command_failed` | ERROR. The agent could not confirm absence and stopped management |
 | `saml.login_started`, `saml.authorization_decided` | Browser login purpose and decision; denied decisions are WARN |
 | `saml.request_refused`, `saml.response_refused` | Invalid/expired browser login request, or signature/assertion validation refused; WARN |
 | `agent.login_registered`, `agent.decision_delivered` | Connection registered, or a completed decision returned to its bound agent; INFO |
@@ -174,6 +176,7 @@ identifies just one Lambda invocation and must not replace it.
 | `controller.request_retry`, `controller.request_refused` | Remote operation/status, without payload or error text; WARN |
 | `controller.lease_expired`, `controller.generation_rejected` | Agent safety shutdown conditions; ERROR |
 | `controller.ack_expired`, `controller.decision_rejected` | Expired/invalid authorization acknowledgement; WARN |
+| `controller.delivery_expired` | ERROR. An applied ACK or an unconfirmed cancellation missed its deadline. Check `operation` |
 | `maintenance.expired` | Maintenance expired while still retained; ERROR |
 | `recovery.transition` | Recovery phase/reason; blocked is ERROR, other phases INFO |
 | `operator.action_completed`, `operator.tunnel_drop_requested` | Operator action audit; INFO / WARN |
@@ -190,6 +193,27 @@ retries before acknowledgement. Successful idempotent ACK/cancel retries can
 also repeat events with the same trace ID; these are not new connections.
 These events are not a complete HTTP access log or a list of every rejected
 network packet. API/front-proxy metrics remain necessary.
+
+### Diagnosing a management shutdown
+
+For `component.stopped` with `reason=management_unavailable`, check earlier
+events on the same node and generation. On the development branch,
+`vpn.client_command_failed` and `controller.delivery_expired` identify two
+reasons for a safety shutdown. The event `vpn.client_gone` records a
+confirmed disconnect that the agent handled without stopping the node.
+
+For `controller.delivery_expired` with `operation=ack`, compare
+`vpn.connection_requested` and `vpn.authorization_applied` for the same
+`trace_id`. The agent starts `pending_seconds` at CONNECT, before
+`agent.login_registered`. OpenVPN accepting the grant and the controller
+recording `agent.decision_acknowledged` are separate steps. In v0.10.2 the
+agent scheduled the first ACK one second after fetching the decision,
+even for a login with less than a second remaining.
+
+UDP and TCP share one agent. Closing both management connections can produce
+two OpenVPN `SIGTERM[hard,management-exit]` lines. After a restart, packets
+from an old tunnel can also produce TLS key mismatch messages. Use timestamps
+to distinguish these later events from the first failure.
 
 ### VPN address and observed peer endpoint
 

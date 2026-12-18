@@ -143,6 +143,22 @@ func TestManagementStatusKeepsWireOrder(t *testing.T) {
 	}
 }
 
+func TestStandaloneAddressBeforeStatus(t *testing.T) {
+	m := statusManagement(t, func(cmd string) string {
+		if cmd == "status 3" {
+			return ">CLIENT:ADDRESS,7,10.203.0.2,1\n" + statusFixture(7)
+		}
+		return "SUCCESS: acknowledged\n"
+	})
+	if err := m.requestStatus(); err != nil {
+		t.Fatal("standalone ADDRESS interrupted status", err)
+	}
+	e := transportEvent(t, m)
+	if _, ok := e.clients[7]; e.kind != "STATUS" || !ok || m.command("pid") != nil {
+		t.Fatal("standalone ADDRESS changed the snapshot or displaced an ACK")
+	}
+}
+
 func TestCancelledLoginSlotReconciliation(t *testing.T) {
 	for _, lateSAML := range []bool{false, true} {
 		t.Run(fmt.Sprintf("late-authorization=%t", lateSAML), func(t *testing.T) {

@@ -116,6 +116,7 @@ func TestOpenVPNTransportFallback(t *testing.T) {
 	registered := map[int64]bool{}
 	authorized := map[int64]bool{}
 	retrying := map[int64]bool{}
+	var deliveryDeadline time.Time
 	api := remoteAPIFunc(func(_ context.Context, op string, q agentclient.Request) (*agentapi.Decision, error) {
 		switch op {
 		case "register":
@@ -131,6 +132,9 @@ func TestOpenVPNTransportFallback(t *testing.T) {
 			d := allowedRemoteDecision(coreGroup)
 			d.CID, d.KID = *q.CID, *q.KID
 			d.ID = fmt.Sprintf("decision-%d", *q.CID)
+			if !deliveryDeadline.IsZero() {
+				d.ExpiresAt = deliveryDeadline
+			}
 			if retrying[*q.CID] {
 				d.GroupName, d.DenialReason = "", controller.ConnectionRetryReason
 				d.SubjectHash = strings.Repeat("a", 64)
@@ -193,6 +197,9 @@ func TestOpenVPNTransportFallback(t *testing.T) {
 					cmd.Stdout, cmd.Stderr = &protocolLog{}, &protocolLog{}
 					_ = cmd.Run()
 				})
+			}
+			if linuxClient == "" && tc.name == "UDP unavailable" {
+				testTCPDisconnectDuringRegistration(t, a, binary, clientArgs)
 			}
 			started := time.Now()
 			log := startProtocolProcess(nodeTest, clientBinary, clientArgs...)
@@ -362,7 +369,33 @@ func TestOpenVPNTransportFallback(t *testing.T) {
 				authorized[int64(e.cid)] = true
 				t.Logf("native client retried on TCP after %s with a fresh browser ticket", time.Since(retryStart).Round(time.Second))
 			}
-			remoteStepNow(a)
+			if linuxClient == "" && tc.name == "UDP unavailable" {
+				// Simulate a slow browser login. Registration started 270 ms
+				// after CONNECT, so the agent's own deadline expires first.
+				deadline := a.connections[e.cid].expires
+				start := deadline.Add(-448 * time.Millisecond)
+				now := start
+				a.now = func() time.Time { return now }
+				deliveryDeadline = deadline.Add(270 * time.Millisecond)
+				a.remoteStep(context.Background())
+				deliveryDeadline = time.Time{}
+				if !a.connections[e.cid].active {
+					t.Fatal("OpenVPN did not accept the short-lived decision")
+				}
+				for _, ms := range []int{178, 428, 678} {
+					now = start.Add(time.Duration(ms) * time.Millisecond)
+					a.remoteStep(context.Background())
+					if !a.readyLocked() {
+						t.Fatalf("management stopped %d ms after OpenVPN accepted the TCP grant", ms)
+					}
+				}
+				a.now = time.Now
+				if len(a.remote.jobs) != 0 {
+					t.Fatal("missing ACK for the TCP grant")
+				}
+			} else {
+				remoteStepNow(a)
+			}
 			if linuxClient == "" {
 				waitProtocol(t, log, "Initialization Sequence Completed")
 			}
@@ -452,5 +485,63 @@ func TestOpenVPNTransportFallback(t *testing.T) {
 	}
 	if linuxClient == "" && (len(a.pools.leases) != connectedClients || len(a.pools.owners) != connectedClients) {
 		t.Fatal("transports reused a live address")
+	}
+}
+
+// Hold the real DISCONNECT event until after the synthetic controller replies.
+// The daemon has already removed the CID when it receives client-pending-auth.
+func testTCPDisconnectDuringRegistration(t *testing.T, a *agent, binary string, args []string) {
+	t.Helper()
+	m := a.management
+	live := len(a.pools.leases)
+	ctx, stop := context.WithCancel(context.Background())
+	cmd := exec.CommandContext(ctx, binary, args...)
+	if err := cmd.Start(); err != nil {
+		stop()
+		t.Fatal("cannot start isolated TCP client")
+	}
+	defer cmd.Wait()
+	defer stop()
+	var attempt clientEvent
+	select {
+	case attempt = <-m.events:
+		if attempt.kind != "CONNECT" || attempt.transport != 1 || !attempt.proof.Valid() {
+			t.Fatal("missing bound TCP connection")
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("missing TCP login")
+	}
+	a.handleEvent(attempt)
+	stop()
+	select {
+	case gone := <-m.events:
+		if gone.kind != "DISCONNECT" || gone.cid != attempt.cid {
+			t.Fatal("missing TCP disconnect")
+		}
+		remoteStepNow(a)
+		if !a.readyLocked() || m.command("pid") != nil {
+			t.Fatal("late registration after a TCP disconnect stopped both OpenVPN listeners")
+		}
+		a.handleEvent(gone)
+	case <-time.After(5 * time.Second):
+		t.Fatal("OpenVPN did not confirm the TCP disconnect")
+	}
+	snapshot := transportEvent(t, m)
+	if snapshot.kind != "STATUS" || snapshot.transport != 1 {
+		t.Fatal("missing TCP reconciliation")
+	}
+	a.handleEvent(snapshot)
+	remoteStepNow(a)
+	// Check the daemon's own session table as well as the agent's leases.
+	if err := m.children[0].requestStatus(); err != nil {
+		t.Fatal("cannot read UDP sessions after a TCP client left")
+	}
+	udp := transportEvent(t, m)
+	if udp.kind != "STATUS" || !udp.scoped || udp.transport != 0 {
+		t.Fatal("missing UDP session list after TCP disconnect")
+	}
+	a.handleEvent(udp)
+	if len(a.pools.leases) != live || len(a.connections) != live || len(a.remote.jobs) != 0 {
+		t.Fatal("cancelled TCP login disturbed live tunnels or left a registration behind")
 	}
 }

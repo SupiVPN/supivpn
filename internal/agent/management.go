@@ -34,11 +34,16 @@ type clientEvent struct {
 	clients   map[uint64]struct{}
 }
 
+type managementReply struct {
+	success bool
+	clients map[uint64]struct{} // Non-nil only after a complete status 3 response.
+}
+
 type management struct {
 	children        []*management
 	conn            net.Conn
 	events          chan clientEvent
-	replies         chan bool
+	replies         chan managementReply
 	done            chan struct{}
 	version         chan int
 	closeOnce       sync.Once
@@ -51,7 +56,7 @@ type management struct {
 
 func newManagement(conn net.Conn) *management {
 	m := &management{conn: conn, events: make(chan clientEvent, 64),
-		replies: make(chan bool, 1), done: make(chan struct{}), version: make(chan int, 1)}
+		replies: make(chan managementReply, 1), done: make(chan struct{}), version: make(chan int, 1)}
 	go m.read()
 	return m
 }
@@ -125,38 +130,47 @@ func (m *management) authorizeIPv4(cid, kid uint64, address netip.Addr, netmask 
 }
 
 func (m *management) exchange(cmd string) error {
-	m.writeMu.Lock()
-	defer m.writeMu.Unlock()
-	return m.exchangeLocked(cmd)
+	_, err := m.roundTrip(cmd)
+	return err
 }
 
-func (m *management) exchangeLocked(cmd string) error {
+func (m *management) roundTrip(cmd string) (map[uint64]struct{}, error) {
+	m.writeMu.Lock()
+	defer m.writeMu.Unlock()
 	select {
 	case <-m.done:
-		return errors.New("management unavailable")
+		return nil, errors.New("management unavailable")
 	default:
+	}
+	if cmd == "status 3" {
+		m.statusRequested.Store(true)
+		defer m.statusRequested.Store(false)
 	}
 	if err := m.conn.SetWriteDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		m.close()
-		return errors.New("management write deadline failed")
+		return nil, errors.New("management write deadline failed")
 	}
 	if _, err := fmt.Fprintln(m.conn, cmd); err != nil {
 		m.close()
-		return errors.New("management write failed")
+		return nil, errors.New("management write failed")
 	}
 	timer := time.NewTimer(5 * time.Second)
 	defer timer.Stop()
 	select {
-	case success := <-m.replies:
-		if !success {
-			return errManagementRejected
+	case reply := <-m.replies:
+		if (cmd == "status 3") != (reply.clients != nil) {
+			m.close()
+			return nil, errors.New("unexpected management reply")
 		}
-		return nil
+		if !reply.success {
+			return nil, errManagementRejected
+		}
+		return reply.clients, nil
 	case <-m.done:
-		return errors.New("management disconnected")
+		return nil, errors.New("management disconnected")
 	case <-timer.C:
 		m.close()
-		return errors.New("management command timed out")
+		return nil, errors.New("management command timed out")
 	}
 }
 
@@ -213,12 +227,12 @@ func (m *management) read() {
 				default:
 					return
 				}
-				status = managementStatus{}
 				select {
-				case m.replies <- true:
+				case m.replies <- managementReply{success: true, clients: status.clients}:
 				default:
 					return
 				}
+				status = managementStatus{}
 			}
 			continue
 		}
@@ -249,7 +263,7 @@ func (m *management) read() {
 			seenHold = true
 		case strings.HasPrefix(line, "SUCCESS:"), strings.HasPrefix(line, "ERROR:"):
 			select {
-			case m.replies <- strings.HasPrefix(line, "SUCCESS:"):
+			case m.replies <- managementReply{success: strings.HasPrefix(line, "SUCCESS:")}:
 			default:
 				return
 			}
@@ -279,6 +293,10 @@ func (m *management) read() {
 			e, err := parseClientHeader(line)
 			if err != nil {
 				return
+			}
+			// OpenVPN emits ADDRESS on its own, without an ENV block.
+			if e.kind == "ADDRESS" {
+				continue
 			}
 			pending = &e
 			peer = peerEnvironment{}

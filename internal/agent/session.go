@@ -7,13 +7,15 @@ package agent
 import (
 	"fmt"
 	"time"
+
+	"supivpn/internal/controller"
 )
 
 // Browser authentication belongs only to a new connection.
 func (a *agent) requestBrowserLocked(c *connection, origin string) error {
 	remaining := int(c.expires.Sub(a.now()).Seconds())
 	if c.active || remaining <= 0 {
-		return fmt.Errorf("browser authorization expired")
+		return controller.ErrLoginExpired
 	}
 	// Keep TLS alive for HALT delivery; the authorization deadline is unchanged.
 	return a.commandLocked(fmt.Sprintf("client-pending-auth %d %d \"WEB_AUTH:external:%s/login/%s\" %d",

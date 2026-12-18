@@ -102,13 +102,27 @@ func (m *management) requestStatus() error {
 		}
 		return nil
 	}
-	m.writeMu.Lock()
-	defer m.writeMu.Unlock()
-	m.statusRequested.Store(true)
-	defer m.statusRequested.Store(false)
-	if err := m.exchangeLocked("status 3"); err != nil {
+	if err := m.exchange("status 3"); err != nil {
 		m.close()
 		return err
 	}
 	return nil
+}
+
+// Only the rejecting daemon can prove that this CID has disappeared. The
+// reader also queues this immutable snapshot in wire order for normal cleanup.
+func (m *management) clientAbsent(cid uint64) bool {
+	if len(m.children) != 0 {
+		child, local, err := m.transportClient(cid)
+		if err != nil {
+			return false
+		}
+		m, cid = child, local
+	}
+	clients, err := m.roundTrip("status 3")
+	if err != nil || clients == nil {
+		return false
+	}
+	_, present := clients[cid]
+	return !present
 }

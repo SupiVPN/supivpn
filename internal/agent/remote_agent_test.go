@@ -73,6 +73,72 @@ func connectRemote(t *testing.T, a *agent, commands chan string, proofs ...profi
 		t.Fatal("browser request missing")
 	}
 }
+
+func TestRemoteFirstAcknowledgementUsesNextWorkerTick(t *testing.T) {
+	for _, tc := range []struct {
+		name                     string
+		ticks                    int
+		heartbeat, queued, grant bool
+	}{
+		{"no-time", 1, false, false, false},
+		{"short-window", 3, false, false, true},
+		{"queued-login", 2, false, true, true},
+		{"heartbeat-due", 2, true, false, false},
+		{"heartbeat-and-login", 3, true, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			now := time.Now()
+			acks, heartbeats := 0, 0
+			api := remoteAPIFunc(func(_ context.Context, op string, q agentclient.Request) (*agentapi.Decision, error) {
+				switch op {
+				case "fetch":
+					d := allowedRemoteDecision(coreGroup)
+					d.ExpiresAt = now.Add(time.Duration(tc.ticks) * remoteWorkerInterval)
+					return d, nil
+				case "heartbeat":
+					heartbeats++
+				case "ack":
+					if q.Outcome != "applied" || tc.heartbeat && heartbeats != 1 {
+						t.Fatal("unexpected ACK outcome")
+					}
+					acks++
+				}
+				return nil, nil
+			})
+			a, commands := remoteFixture(t, api)
+			a.now = func() time.Time { return now }
+			connectRemote(t, a, commands)
+			// Exercise the real due times. remoteStepNow would erase them.
+			now = now.Add(time.Second)
+			if tc.queued {
+				a.handleEvent(clientEvent{kind: "CONNECT", cid: 8, kid: 2, sso: "webauth"})
+			}
+			if tc.heartbeat {
+				a.remote.heartbeatDue = now.Add(remoteWorkerInterval)
+			}
+			a.remoteStep(context.Background())
+			c := a.connections[7]
+			for range 4 {
+				now = now.Add(remoteWorkerInterval)
+				a.remoteStep(context.Background())
+			}
+			if !a.readyLocked() {
+				t.Fatal("first ACK was scheduled past its delivery deadline and stopped the node")
+			}
+			if !tc.grant {
+				if c.active || !c.closing || len(a.pools.leases) != 0 || acks != 0 {
+					t.Fatal("authorized without time for a single ACK attempt")
+				}
+			} else if !c.active || acks != 1 {
+				t.Fatal("fresh decision did not receive exactly one ACK")
+			}
+			if tc.queued && (len(a.remote.jobs) != 1 || a.remote.jobs[0].conn.cid != 8 || a.remote.jobs[0].phase != "fetch") {
+				t.Fatal("queued registration did not resume")
+			}
+		})
+	}
+}
+
 func TestRemoteDecisionAndLostAcknowledgement(t *testing.T) {
 	for _, group := range []string{coreGroup, devGroup} {
 		t.Run(group, func(t *testing.T) {

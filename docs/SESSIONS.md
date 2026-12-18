@@ -117,6 +117,22 @@ Neither deadline expiry nor successful kill proves tunnel closure. If a closing
 CID is still present after 30 seconds, the agent stops its OpenVPN pair;
 uncertain slots await confirmed restart/fencing.
 
+A client can leave while the agent waits for the controller. If OpenVPN
+rejects a late login, denial or rekey command, the agent on the development
+branch immediately asks **that daemon** for a fresh `status 3` snapshot.
+Only a complete snapshot without that CID lets the other tunnels continue.
+The agent invalidates the login and processes the disconnect or snapshot in
+order before releasing the address and sending `cancel`. The same numeric CID
+on the other transport belongs to a different client. A CID still present,
+an invalid snapshot or a lost management connection still stops the pair.
+
+The agent also schedules the first `applied` ACK ahead of ordinary login
+polls. Heartbeats retain priority. If there is no worker tick available for
+that ACK before the delivery deadline, the agent refuses the login before
+granting access. A slow or failed request can still exhaust the deadline
+after a grant. Update the agent on each VPN node for these changes. They
+require no controller API, database or client profile changes.
+
 Cancelling a client and immediately reconnecting can temporarily return
 `connection_limit` if the first SAML authorization has already reserved a slot.
 An unauthenticated attempt alone consumes no personal slot. In particular, a
